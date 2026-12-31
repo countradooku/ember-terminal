@@ -10,6 +10,7 @@ use std::{
     },
 };
 mod animation;
+mod erase;
 use animation::Picture;
 mod placeholder;
 mod sixel;
@@ -109,8 +110,16 @@ pub struct Placement {
     key: u64,
     anchor: Anchor,
     pub clip: Option<[i32; 4]>,
+    pub regions: Option<Arc<[[i32; 4]]>>,
 }
 impl Placement {
+    pub fn protocol(&self) -> &'static str {
+        if self.sixel.is_some() {
+            "Sixel"
+        } else {
+            "Kitty"
+        }
+    }
     pub fn natural_size(&self) -> bool {
         self.natural
     }
@@ -446,18 +455,33 @@ impl Store {
         } else {
             (p.x.saturating_sub(1) as i32, p.y.saturating_sub(1) as i32)
         };
+        // Resolve parent coordinates before mutating the store. A deleted
+        // ancestor must not change hit tests on another placement.
+        let mut origins: Vec<_> = self
+            .placements
+            .iter()
+            .map(|p| p.fixed().then_some((p.col, p.row)))
+            .collect();
+        if !matches!(kind, b'i' | b'n' | b'r') {
+            for i in 0..self.placements.len() {
+                placeholder::origin(i, &self.placements, &mut origins, 0);
+            }
+        }
+        let mut origins = origins.into_iter();
         let mut removed = Vec::new();
         self.placements.retain(|v| {
+            let pos = origins.next().flatten();
             if v.sixel.is_some() {
                 return true;
             }
-            if !v.fixed() && !matches!(kind, b'i' | b'n' | b'r') {
+            if pos.is_none() && !matches!(kind, b'i' | b'n' | b'r') {
                 return true;
             }
-            let col = x >= v.col && x < v.col + v.cols;
-            let row = y >= v.row && y < v.row + v.rows;
+            let (left, top) = pos.unwrap_or_default();
+            let col = x >= left && x < left + v.cols;
+            let row = y >= top && y < top + v.rows;
             let delete = match kind {
-                b'a' => v.row + v.rows > 0,
+                b'a' => top + v.rows > 0,
                 b'i' | b'n' => v.id == id && (p.placement == 0 || v.placement == p.placement),
                 b'c' | b'p' => col && row,
                 b'q' => col && row && v.z == p.z,
@@ -595,6 +619,7 @@ impl Store {
                 key,
                 anchor,
                 clip: None,
+                regions: None,
             },
         );
         let mut effect = p.reply("OK");
@@ -634,23 +659,63 @@ impl Store {
 }
 
 impl Graphics {
+    fn viewport(&self, cols: usize, lines: usize) -> (u16, u16) {
+        let (cw, ch) = self.cell;
+        let width = cols.saturating_mul(usize::from(cw)).clamp(1, 4096);
+        let height = lines
+            .saturating_mul(usize::from(ch))
+            .clamp(1, 4096.min(MAX_PIXELS / width));
+        (width as u16, height as u16)
+    }
     pub fn attribute(&self, item: u16, action: u16, cols: usize, lines: usize) -> String {
         let prefix = format!("\x1b[?{item};");
         match (item, action) {
             _ if self.disabled => format!("{prefix}3S"),
-            (1, 1 | 4) => format!("{prefix}0;1024S"),
+            (1, 1 | 4) => {
+                let count = if action == 4 {
+                    1024
+                } else {
+                    self.sixel.registers.unwrap_or(1024)
+                };
+                format!("{prefix}0;{count}S")
+            }
             (2, 1 | 4) => {
-                let (cw, ch) = self.cell;
-                let width = cols.saturating_mul(usize::from(cw)).clamp(1, 4096);
-                let height = lines
-                    .saturating_mul(usize::from(ch))
-                    .clamp(1, 4096.min(MAX_PIXELS / width));
-                format!("{prefix}0;{width};{height}S")
+                let max = self.viewport(cols, lines);
+                let (w, h) = if action == 4 {
+                    max
+                } else {
+                    self.sixel.geometry.unwrap_or(max)
+                };
+                format!("{prefix}0;{w};{h}S")
             }
             (1 | 2, 2 | 3) => format!("{prefix}3S"),
             (1 | 2, _) => format!("{prefix}2S"),
             _ => format!("{prefix}1S"),
         }
+    }
+    pub fn graphics_attribute(
+        &mut self,
+        item: u16,
+        action: u16,
+        values: [u16; 2],
+        cols: usize,
+        lines: usize,
+    ) -> String {
+        if self.disabled {
+            return self.attribute(item, action, cols, lines);
+        }
+        let [x, y] = values;
+        let max = self.viewport(cols, lines);
+        match (item, action) {
+            (1, 2) => self.sixel.registers = None,
+            (1, 3) if (1..=1024).contains(&x) && y == 0 => self.sixel.registers = Some(x),
+            (2, 2) => self.sixel.geometry = None,
+            (2, 3) if (1..=max.0).contains(&x) && (1..=max.1).contains(&y) => {
+                self.sixel.geometry = Some((x, y))
+            }
+            _ => return self.attribute(item, action, cols, lines),
+        }
+        self.attribute(item, 1, cols, lines)
     }
     pub fn sixel_mode(&self, code: u16) -> Option<bool> {
         if self.disabled {

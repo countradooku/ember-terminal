@@ -4,11 +4,11 @@
 Fill the 32 MiB screen budget with 128 frames, check the next frame fails,
 play a few frames, then delete and repeat. RSS is sampled after deletion.
 """
+import argparse
 import base64
 import os
 from pathlib import Path
 import select
-import sys
 import termios
 import time
 import tty
@@ -38,14 +38,20 @@ def sample():
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("log", type=Path)
+    parser.add_argument("--cycles", type=int, default=20)
+    args = parser.parse_args()
+    if args.cycles < 1:
+        parser.error("--cycles must be positive")
     colors = [base64.b64encode(zlib.compress(bytes([n, 64, 255 - n]) * 256**2))
               for n in range(128)]
-    with open(sys.argv[1], "x") as log:
+    with args.log.open("x") as log:
         saved = termios.tcgetattr(0)
         try:
             tty.setraw(0)
             os.write(1, b"\033[2J\033[H")
-            for cycle in range(20):
+            for cycle in range(args.cycles):
                 command(b"a=T,s=256,v=256,f=24,C=1,o=z", colors[0])
                 for payload in colors[1:]:
                     command(b"a=f,s=256,v=256,f=24,z=12,o=z", payload)

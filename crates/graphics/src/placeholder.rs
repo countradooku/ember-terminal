@@ -95,7 +95,7 @@ impl Marker<'_> {
     }
 }
 
-fn origin(
+pub(super) fn origin(
     index: usize,
     items: &[Placement],
     origins: &mut [Option<(i32, i32)>],

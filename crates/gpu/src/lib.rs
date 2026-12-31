@@ -781,7 +781,20 @@ impl Renderer {
         Self::draw_sprites(&mut self.draw, pos, sprites, rgb);
     }
     pub fn word(&mut self, pos: (i32, i32), key: &str, columns: u8, style: u8, rgb: u32) {
-        if key.is_empty() || key.len() > 256 || self.draw.len() >= MAX_QUADS {
+        self.tinted_word(pos, key, columns, style, &[rgb])
+    }
+
+    /// Keep shaping and atlas entries independent of selection, cursor and
+    /// terminal colors. Split only the quads that cross a tint boundary.
+    pub fn tinted_word(
+        &mut self,
+        pos: (i32, i32),
+        key: &str,
+        columns: u8,
+        style: u8,
+        colors: &[u32],
+    ) {
+        if colors.is_empty() || key.is_empty() || key.len() > 256 || self.draw.len() >= MAX_QUADS {
             return;
         }
         let style = (style & 3) | (u8::from(self.preview) << 2) | (columns.clamp(1, 31) << 3);
@@ -800,7 +813,42 @@ impl Renderer {
                 .entry(key.to_owned())
                 .or_insert(s)
         };
-        Self::draw_sprites(&mut self.draw, pos, sprites, rgb);
+        if colors.iter().all(|rgb| *rgb == colors[0]) {
+            Self::draw_sprites(&mut self.draw, pos, sprites, colors[0]);
+            return;
+        }
+        let (x, y) = pos;
+        for s in sprites {
+            let width = i32::from(s.size[0]);
+            let mut start = 0;
+            while start < width && self.draw.len() < MAX_QUADS {
+                let col = ((s.left + start) / self.cw).clamp(0, colors.len() as i32 - 1) as usize;
+                let rgb = colors[col];
+                let mut next = col + 1;
+                while next < colors.len() && colors[next] == rgb {
+                    next += 1
+                }
+                let end = if next == colors.len() {
+                    width
+                } else {
+                    (next as i32 * self.cw - s.left).clamp(start + 1, width)
+                };
+                // The two high 15-bit fields trim the quad in display pixels.
+                // Keep the original sprite dimensions for precise UVs.
+                self.draw.push(Quad {
+                    rect: [
+                        (x + s.left) as _,
+                        (y + s.top) as _,
+                        width as _,
+                        s.size[1] as _,
+                    ],
+                    src: s.src,
+                    rgb,
+                    kind: s.kind | ((start as u32) << 2) | (((width - end) as u32) << 17),
+                });
+                start = end;
+            }
+        }
     }
     fn draw_sprites(draw: &mut Vec<Quad>, (x, y): (i32, i32), sprites: &[Sprite], rgb: u32) {
         for s in sprites.iter().take(MAX_QUADS - draw.len()) {
@@ -853,9 +901,9 @@ impl Renderer {
         p: &ember_graphics::Placement,
         bounds: ember_layout::Rect,
         offset: i32,
-    ) {
+    ) -> Option<ember_layout::Rect> {
         if self.draw.len() >= MAX_QUADS {
-            return;
+            return None;
         }
         let (width, height) = p.size(self.cw, self.ch);
         let mut x = bounds.x + p.col * self.cw + p.offset[0];
@@ -883,7 +931,7 @@ impl Renderer {
             || width > 32767
             || height > 32767
         {
-            return;
+            return None;
         }
         let img = &p.image;
         if !self.textures.contains_key(&img.key) {
@@ -942,6 +990,14 @@ impl Renderer {
             rgb: 0,
             kind: 2,
         });
+        let left = x.max(x0);
+        let top = y.max(y0);
+        Some(ember_layout::Rect {
+            x: left,
+            y: top,
+            w: (x + width).min(x1) - left,
+            h: (y + height).min(y1) - top,
+        })
     }
     /// Reuse normal pane batches in a smaller Vulkan viewport. No capture,
     /// readback, extra render target or PTY resize is required.
@@ -967,8 +1023,8 @@ impl Renderer {
             return;
         }
         for quad in &mut self.draw[first..] {
-            if quad.kind == 1 {
-                quad.kind = 3
+            if quad.kind & 3 == 1 {
+                quad.kind |= 2
             }
         }
         self.views.push((first as u32, bounds));

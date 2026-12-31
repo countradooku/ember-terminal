@@ -40,12 +40,16 @@ fn script(c: char) -> Option<Script> {
 }
 pub(super) fn word(
     cells: &[(Point, Cell)],
-    cursor: Option<Point>,
+    row: &ember_bidi::Row,
     limit: usize,
     text: &mut String,
 ) -> Option<(usize, u8)> {
     let (origin, first) = cells.first()?;
     let script_id = script(first.c)?;
+    let col = origin.column.0;
+    let level = row.level(col);
+    let initial = row.visual(col);
+    let right = initial + 1 + usize::from(first.flags.contains(F::WIDE_CHAR));
     let mut columns = 0;
     let mut leaders = 0usize;
     text.clear();
@@ -59,18 +63,19 @@ pub(super) fn word(
         let width = 1 + usize::from(cell.flags.contains(F::WIDE_CHAR));
         if point.column.0 != origin.column.0 + columns
             || columns + width > limit.min(MAX_COLUMNS)
-            || (cell.flags ^ first.flags).intersects(!F::WIDE_CHAR)
-            || cell.bg != first.bg
-            || cell.fg != first.fg
-            || cell.hyperlink().is_some()
+            || (cell.flags ^ first.flags).intersects(F::BOLD | F::ITALIC | F::HIDDEN)
+            || row.level(point.column.0) != level
             || script(cell.c) != Some(script_id)
         {
             break;
         }
-        if let Some(at) = cursor
-            && at.line == point.line
-            && (point.column.0..point.column.0 + width).contains(&at.column.0)
-        {
+        let x = row.visual(point.column.0);
+        let contiguous = if level & 1 == 0 {
+            x == initial + columns
+        } else {
+            x + columns + width == right
+        };
+        if !contiguous {
             break;
         }
         let marks = cell.zerowidth().unwrap_or_default();
@@ -103,20 +108,22 @@ mod tests {
             .collect()
     }
     #[test]
-    fn word_stops_at_cursor_styles_script_changes_and_grid_edges() {
+    fn word_spans_colors_but_stops_at_font_changes_and_grid_edges() {
         let mut line = cells("مرحبا123");
         let mut text = String::new();
-        assert_eq!(word(&line, None, 80, &mut text), Some((4, 5)));
+        let row = ember_bidi::Row::default();
+        assert_eq!(word(&line, &row, 80, &mut text), Some((4, 5)));
         assert_eq!(text, "مرحبا");
-        assert_eq!(word(&line, Some(line[2].0), 80, &mut text), Some((1, 2)));
-        assert_eq!(word(&line, None, 1, &mut text), None);
+        line[2].1.flags |= F::INVERSE | F::UNDERLINE;
+        assert_eq!(word(&line, &row, 80, &mut text), Some((4, 5)));
+        assert_eq!(word(&line, &row, 1, &mut text), None);
         line[3].1.flags |= F::BOLD;
-        assert_eq!(word(&line, None, 80, &mut text), Some((2, 3)));
+        assert_eq!(word(&line, &row, 80, &mut text), Some((2, 3)));
         line[1].0.column = Column(2);
-        assert!(word(&line, None, 80, &mut text).is_none());
+        assert!(word(&line, &row, 80, &mut text).is_none());
         let long = cells(&"م".repeat(300));
-        assert_eq!(word(&long, None, 1000, &mut text), Some((30, 31)));
-        assert!(word(&cells("ascii"), None, 8, &mut text).is_none());
+        assert_eq!(word(&long, &row, 1000, &mut text), Some((30, 31)));
+        assert!(word(&cells("ascii"), &row, 8, &mut text).is_none());
     }
     #[test]
     fn includes_marks_and_excludes_spacers() {
@@ -125,7 +132,8 @@ mod tests {
         line[0].1.push_zerowidth('ा');
         line[1].1.flags |= F::WIDE_CHAR_SPACER;
         let mut text = String::new();
-        assert_eq!(word(&line, None, 3, &mut text), Some((1, 3)));
+        let row = ember_bidi::Row::default();
+        assert_eq!(word(&line, &row, 3, &mut text), Some((1, 3)));
         assert_eq!(text, "काष");
     }
 }

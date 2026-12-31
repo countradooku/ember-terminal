@@ -61,11 +61,12 @@ impl Ui {
         }
         let bar = self.r.bar();
         if self.overlay == Overlay::Overview {
-            let mut field = a::Node::new(a::Role::TextInput);
-            field.set_label("Filter tabs");
-            field.set_value(self.query.as_str());
-            field.set_bounds(a::bounds(Rect { h: bar, ..area }));
-            tree.add(a::NodeId(6), field, true);
+            tree.field(
+                "Filter tabs",
+                &self.query,
+                Rect { h: bar, ..area },
+                self.r.cw,
+            );
             for (pos, i, rect) in self.overview_items() {
                 let tab = &self.tabs[i];
                 tree.tab(
@@ -86,29 +87,29 @@ impl Ui {
                     | Overlay::Find
                     | Overlay::Commands
             );
-            let mut field = a::Node::new(if input {
-                a::Role::TextInput
-            } else {
-                a::Role::AlertDialog
-            });
-            field.set_label(label(self.overlay, self.menu_name));
-            if input {
-                field.set_value(self.query.as_str())
-            }
-            field.set_bounds(a::bounds(Rect {
+            let name = label(self.overlay, self.menu_name);
+            let area = Rect {
                 x,
                 y,
                 w: w.max(1),
                 h: bar,
-            }));
-            tree.add(a::NodeId(6), field, true);
+            };
+            if input {
+                tree.field(name, &self.query, area, self.r.cw);
+            } else {
+                let mut field = a::Node::new(a::Role::AlertDialog);
+                field.set_label(name);
+                field.set_bounds(a::bounds(area));
+                tree.add(a::NodeId(6), field, true);
+            }
             if self.overlay == Overlay::Commands {
                 let items = matches(&self.menu, &self.query);
                 let skip = self.choice.saturating_sub(lines - 1);
                 for (i, &j) in items.iter().enumerate().skip(skip).take(lines) {
                     let (_, name, shortcut) = &self.menu[j];
                     let mut node = a::Node::new(a::Role::ListBoxOption);
-                    node.set_label(format!("{name} {shortcut}"));
+                    node.set_label(format!("{name} {shortcut}").trim());
+                    node.add_action(a::Action::Click);
                     node.set_selected(i == self.choice);
                     node.set_bounds(a::bounds(Rect {
                         x,
@@ -116,11 +117,7 @@ impl Ui {
                         w: w.max(1),
                         h: bar,
                     }));
-                    tree.add(
-                        a::NodeId(10 + i as u64 - skip as u64),
-                        node,
-                        i == self.choice,
-                    );
+                    tree.add(a::NodeId((1 << 59) + j as u64), node, i == self.choice);
                 }
                 if items.is_empty() {
                     tree.status("No matching command")
@@ -186,6 +183,7 @@ impl Ui {
                     &*p.term.lock(),
                     a::Pane {
                         id: p.id,
+                        layout: self.screen.layout(p.id),
                         label: &format!("{name}, pane {}", i + 1),
                         area: p.area,
                         focused: i == tab.current,
@@ -193,6 +191,15 @@ impl Ui {
                     },
                     self.r.metrics(),
                 );
+            }
+            for (i, picture) in self.screen.images.iter().enumerate() {
+                let mut image = a::Node::new(a::Role::Image);
+                image.set_bounds(a::bounds(picture.area));
+                image.set_label(format!(
+                    "{} image, {} by {} pixels",
+                    picture.protocol, picture.width, picture.height
+                ));
+                tree.add(a::NodeId((1 << 60) | i as u64), image, false);
             }
             for (id, name, rect) in self
                 .inspector
@@ -220,17 +227,64 @@ impl Ui {
                 if self.access_active
                     && !self.hidden
                     && !self.tabs.is_empty()
-                    && req.target_tree == a::TreeId::ROOT
-                    && matches!(req.action, a::Action::Click | a::Action::Focus) =>
+                    && req.target_tree == a::TreeId::ROOT =>
             {
                 let click = req.action == a::Action::Click;
                 let id = req.target_node;
+                if req.action == a::Action::SetValue {
+                    if self.editor.is_none()
+                        && id == a::NodeId(6)
+                        && matches!(
+                            self.overlay,
+                            Overlay::Name
+                                | Overlay::WindowName
+                                | Overlay::PaneName
+                                | Overlay::Commands
+                                | Overlay::Find
+                                | Overlay::Overview
+                        )
+                        && let Some(a::ActionData::Value(text)) = req.data
+                    {
+                        self.query.clear();
+                        self.edit(&text);
+                    }
+                    return;
+                }
+                if req.action == a::Action::SetTextSelection {
+                    if self.editor.is_none()
+                        && self.overlay == Overlay::None
+                        && let Some(a::ActionData::SetTextSelection(selection)) = req.data
+                        && let Some(pane) = self.tabs[self.tab]
+                            .panes
+                            .iter()
+                            .find(|p| a::pane_id(p.id) == id)
+                    {
+                        a::select(&mut *pane.term.lock(), pane.id, selection);
+                        self.window.request_redraw();
+                    }
+                    return;
+                }
+                if !matches!(req.action, a::Action::Click | a::Action::Focus) {
+                    return;
+                }
                 if let Some(editor) = &mut self.editor {
                     if click
                         && let Some(out) = editor.click_control(id.0)
                         && let Err(e) = self.setting_outcome(out)
                     {
                         self.alert(e.to_string())
+                    }
+                } else if self.overlay == Overlay::Commands && click {
+                    let items = matches(&self.menu, &self.query);
+                    let (_, _, _, lines) = self.popover();
+                    let skip = self.choice.saturating_sub(lines - 1);
+                    if let Some(j) = items
+                        .into_iter()
+                        .skip(skip)
+                        .take(lines)
+                        .find(|j| id == a::NodeId((1 << 59) + *j as u64))
+                    {
+                        self.action(self.menu[j].0);
                     }
                 } else if self.overlay == Overlay::Overview {
                     if let Some((_, i, _)) = self

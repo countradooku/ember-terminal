@@ -103,4 +103,4 @@ From the repository root, run the following command with both executables availa
 python3 tools/action-check.py --ghostty ghostty --ember target/release/ember
 ```
 
-The [check](../tools/action-check.py) compares every reference name and validates the example values through Ember’s configuration loader. It does not execute the actions. See the [release checks](../BENCHMARKS.md#release-checks-for-080) for the behaviors tested in live windows.
+The [check](../tools/action-check.py) compares every reference name and validates the example values through Ember’s configuration loader. It does not execute the actions. See the [release checks](../BENCHMARKS.md#release-checks-for-090) for the behaviors tested in live windows.

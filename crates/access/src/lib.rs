@@ -1,7 +1,9 @@
 #![forbid(unsafe_code)]
 //! Linux accessibility. Build only on demand, from visible cells, without
 //! consulting PTY input, history, clipboard contents or command arguments.
-pub use accesskit::{Action, ActionRequest, Live, Node, NodeId, Role, TreeId, TreeUpdate};
+pub use accesskit::{
+    Action, ActionData, ActionRequest, Live, Node, NodeId, Role, TreeId, TreeUpdate,
+};
 use accesskit::{TextDirection, TextPosition, TextSelection, TreeInfo};
 pub use accesskit_winit::{Adapter, Event, WindowEvent};
 use alacritty_terminal::{
@@ -16,7 +18,7 @@ use ember_layout::{Metrics, Rect};
 
 const ROOT: NodeId = NodeId(1);
 pub fn pane_id(id: u64) -> NodeId {
-    NodeId((1 << 62) | (id << 16))
+    NodeId((1 << 62) | (id << 24))
 }
 pub fn tab_id(id: u64) -> NodeId {
     NodeId((1 << 61) | id)
@@ -90,11 +92,62 @@ impl WindowTree {
             focus: self.focus,
         }
     }
+    pub fn field(&mut self, label: &str, value: &str, area: Rect, cw: i32) {
+        let mut field = Node::new(Role::TextInput);
+        field.set_label(label);
+        field.add_action(Action::SetValue);
+        field.set_bounds(bounds(area));
+        field.set_value(value);
+        let mut space = true;
+        // The editor caps queries at 256 scalars. Each text run has u8 word indices.
+        let mut chars = value.chars().peekable();
+        let mut base = 0;
+        loop {
+            let id = NodeId(7 + base as u64 / 240);
+            let mut run = Run::default();
+            for i in 0..240 {
+                let Some(c) = chars.next() else {
+                    break;
+                };
+                run.push(c, &[], i * cw, cw, &mut space);
+            }
+            let n = run.lengths.len();
+            let rect = Rect {
+                x: area.x + base * cw,
+                w: (n as i32 * cw).max(1),
+                ..area
+            };
+            let mut text = run.node(rect);
+            if base > 0 {
+                text.set_previous_on_line(NodeId(id.0 - 1));
+            }
+            let more = chars.peek().is_some() && base < 240;
+            if more {
+                text.set_next_on_line(NodeId(id.0 + 1));
+            }
+            self.nodes.push((id, text));
+            field.push_child(id);
+            if !more {
+                let pos = TextPosition {
+                    node: id,
+                    character_index: n,
+                };
+                field.set_text_selection(TextSelection {
+                    anchor: pos,
+                    focus: pos,
+                });
+                break;
+            }
+            base += 240;
+        }
+        self.add(NodeId(6), field, true);
+    }
     pub fn terminal<T: EventListener>(&mut self, term: &Term<T>, pane: Pane<'_>, metrics: Metrics) {
         let mut node = Node::new(Role::Terminal);
         node.set_label(pane.label);
         node.set_bounds(bounds(pane.area));
         node.add_action(Action::Focus);
+        node.add_action(Action::SetTextSelection);
         if pane.read_only {
             node.set_read_only()
         }
@@ -107,7 +160,8 @@ impl WindowTree {
             .filter(|r| !r.is_block);
         let mut caret = None;
         let mut selected: Option<TextSelection> = None;
-        let mut counter = parent.0;
+        let identity = ember_bidi::Layout::default();
+        let layout = pane.layout.unwrap_or(&identity);
         let mut whitespace = true;
         let Metrics { cw, ch, pad } = metrics;
         let max_cols = term
@@ -119,7 +173,7 @@ impl WindowTree {
         let offset = term.grid().display_offset() as i32;
         for row in 0..rows {
             // Reserve enough room for the largest possible cell before reading it.
-            if self.remaining < 72 * max_cols {
+            if self.remaining < 72 * max_cols || self.nodes.len() + max_cols > 16384 {
                 node.set_description("Large viewport, text truncated");
                 break;
             }
@@ -132,13 +186,31 @@ impl WindowTree {
                 .max(if has_cursor { cursor.point.column.0 } else { 0 })
                 .min(max_cols);
             let y = pane.area.y + pad + row as i32 * ch;
+            let map = layout.row(line.0);
             let mut start = 0;
+            let mut previous = None;
+            let run_id = |col: usize| NodeId(parent.0 + ((row as u64) << 12) + col as u64 + 1);
             loop {
-                // Word indices in AccessKit's text API are u8.
-                let end = (start + 240).min(col_end);
+                // A text run has one direction. Keep it in logical reading order,
+                // position it in the visual row and never bisect a wide glyph.
+                let level = map.level(start);
+                let rtl = level & 1 != 0;
+                let limit = (start + 240).min(col_end);
+                let mut end = if layout.empty() {
+                    limit
+                } else {
+                    (start + 1..limit)
+                        .find(|&col| map.level(col) != level)
+                        .unwrap_or(limit)
+                };
+                if end < col_end
+                    && end > start + 1
+                    && cells[Column(end)].flags.contains(Flags::WIDE_CHAR_SPACER)
+                {
+                    end -= 1;
+                }
                 let mut run = Run::default();
-                counter += 1;
-                let id = NodeId(counter);
+                let id = run_id(start);
                 for col in start..end {
                     let point = Point::new(line, Column(col));
                     let cell = &cells[Column(col)];
@@ -197,24 +269,42 @@ impl WindowTree {
                     }
                 }
                 let rect = Rect {
-                    x: pane.area.x + pad + start as i32 * cw,
+                    x: pane.area.x
+                        + pad
+                        + if rtl && end > start {
+                            let last = end - 1;
+                            let leader = last
+                                - usize::from(
+                                    last > start
+                                        && cells[Column(last)]
+                                            .flags
+                                            .contains(Flags::WIDE_CHAR_SPACER),
+                                );
+                            map.visual(leader) as i32 * cw
+                        } else {
+                            map.visual(start) as i32 * cw
+                        },
                     y,
                     w: ((end - start) as i32 * cw).max(1),
                     h: ch,
                 };
                 self.remaining = self.remaining.saturating_sub(run.value.len());
                 let mut text = run.node(rect);
-                if start > 0 {
-                    text.set_previous_on_line(NodeId(counter - 1))
+                if rtl {
+                    text.set_text_direction(TextDirection::RightToLeft);
+                }
+                if let Some(prev) = previous {
+                    text.set_previous_on_line(prev)
                 }
                 if end < col_end {
-                    text.set_next_on_line(NodeId(counter + 1))
+                    text.set_next_on_line(run_id(end))
                 }
                 node.push_child(id);
                 self.nodes.push((id, text));
                 if end == col_end {
                     break;
                 }
+                previous = Some(id);
                 start = end;
             }
         }
@@ -229,7 +319,59 @@ impl WindowTree {
         self.add(parent, node, pane.focused);
     }
 }
+/// Resolve an AT-SPI selection against visible logical cells. Text positions
+/// include the run's originating row/column and count graphemes, not bytes.
+pub fn select<T: EventListener>(term: &mut Term<T>, pane: u64, range: TextSelection) {
+    use alacritty_terminal::{
+        index::Side,
+        selection::{Selection, SelectionType},
+    };
+    let at = |pos: TextPosition| {
+        let n = pos.node.0.checked_sub(pane_id(pane).0 + 1)?;
+        let row = (n >> 12) as usize;
+        let mut col = (n & 4095) as usize;
+        if row >= term.screen_lines() || col >= term.columns() || pos.character_index > 241 {
+            return None;
+        }
+        let line = Line(row as i32 - term.grid().display_offset() as i32);
+        let cells = &term.grid()[line];
+        let mut left = pos.character_index;
+        while col < term.columns() && left > 0 {
+            if !cells[Column(col)]
+                .flags
+                .intersects(Flags::WIDE_CHAR_SPACER | Flags::LEADING_WIDE_CHAR_SPACER)
+            {
+                left -= 1;
+            }
+            col += 1;
+        }
+        while col < term.columns()
+            && cells[Column(col)]
+                .flags
+                .intersects(Flags::WIDE_CHAR_SPACER | Flags::LEADING_WIDE_CHAR_SPACER)
+        {
+            col += 1;
+        }
+        Some(if col >= term.columns() {
+            (Point::new(line, term.last_column()), Side::Right)
+        } else {
+            (Point::new(line, Column(col)), Side::Left)
+        })
+    };
+    let (Some(a), Some(b)) = (at(range.anchor), at(range.focus)) else {
+        return;
+    };
+    if a == b {
+        term.selection = None;
+        return;
+    }
+    let mut selection = Selection::new(SelectionType::Simple, a.0, a.1);
+    selection.update(b.0, b.1);
+    term.selection = Some(selection);
+}
+
 pub struct Pane<'a> {
+    pub layout: Option<&'a ember_bidi::Layout>,
     pub label: &'a str,
     pub id: u64,
     pub area: Rect,
@@ -291,6 +433,7 @@ mod tests {
         tree.terminal(
             &term,
             Pane {
+                layout: None,
                 label: "Shell",
                 area,
                 id: 7,
@@ -304,6 +447,63 @@ mod tests {
             },
         );
         tree.finish()
+    }
+    #[test]
+    fn selection_uses_cluster_boundaries_and_validates_node_ids() {
+        let mut term = Term::new(Default::default(), &TermSize::new(12, 3), VoidListener);
+        let mut parser: Processor = Processor::new();
+        parser.advance(&mut term, "a中e\u{301}abc".as_bytes());
+        let mut range = TextSelection {
+            anchor: TextPosition {
+                node: NodeId(pane_id(7).0 + 1),
+                character_index: 1,
+            },
+            focus: TextPosition {
+                node: NodeId(pane_id(7).0 + 1),
+                character_index: 3,
+            },
+        };
+        select(&mut term, 7, range);
+        assert_eq!(term.selection_to_string().as_deref(), Some("中e\u{301}"));
+        term.selection = None;
+        select(&mut term, 8, range);
+        assert!(term.selection.is_none());
+        range.focus.character_index = usize::MAX;
+        select(&mut term, 7, range);
+        assert!(term.selection.is_none());
+    }
+    #[test]
+    fn long_fields_have_distinct_linked_text_runs() {
+        let mut tree = WindowTree::new(
+            "Ember",
+            Rect {
+                x: 0,
+                y: 0,
+                w: 800,
+                h: 600,
+            },
+        );
+        tree.field(
+            "Command",
+            &"β".repeat(256),
+            Rect {
+                x: 0,
+                y: 0,
+                w: 700,
+                h: 30,
+            },
+            10,
+        );
+        let tree = tree.finish();
+        let runs: Vec<_> = tree
+            .nodes
+            .iter()
+            .filter(|(_, node)| node.role() == Role::TextRun)
+            .collect();
+        assert_eq!(runs.len(), 2);
+        assert_eq!(runs[0].1.next_on_line(), Some(runs[1].0));
+        assert_eq!(runs[1].1.previous_on_line(), Some(runs[0].0));
+        assert_eq!(runs[1].1.character_lengths().len(), 16);
     }
     #[test]
     fn text_metrics_caret_and_conceal() {

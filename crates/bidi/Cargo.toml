@@ -1,0 +1,10 @@
+[package]
+name = "ember-bidi"
+version.workspace = true
+edition.workspace = true
+license = "MIT"
+
+[dependencies]
+alacritty_terminal.workspace = true
+unicode-bidi = "0.3.18"
+unicode-bidi-mirroring = "0.2"

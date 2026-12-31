@@ -65,6 +65,7 @@ def test(binary):
     config = Path.home() / "settings.toml"
     command = [sys.executable, "-I", __file__, "--child"]
     with config.open("x") as f:
+        print("bidi = true", file=f)
         print("shell =", json.dumps(command), file=f)
         print('[bindings]\nf1 = "inspector:show"', file=f)
     proc = subprocess.Popen([binary, "--config", config])
@@ -74,6 +75,20 @@ def test(binary):
         body = Atspi.Text.get_text(terminal, 0, -1)
         assert "Hello 👩🏾‍💻" in body and "okay" in body and "do-not-say" not in body
         assert terminal.get_caret_offset() == body.index("\n") + 1
+        assert "test אבג 42 end" in body
+        a = body.index("אבג")
+        coords = Atspi.CoordType.WINDOW
+        xs = [terminal.get_character_extents(a + i, coords).x for i in range(3)]
+        assert xs[0] > xs[1] > xs[2], xs
+        assert terminal.add_selection(a, a+3)
+        time.sleep(.25)
+        selected = Atspi.Text.get_selection(terminal, 0)
+        assert (selected.start_offset,selected.end_offset) == (a,a+3)
+        assert terminal.remove_selection(0)
+        time.sleep(.25)
+        assert terminal.get_n_selections() == 0
+        picture = wait("Kitty image, 1 by 1 pixels")
+        assert picture.get_role_name() == "image"
         click("New tab")
         time.sleep(.4)
         assert sum(n.get_role_name() == "page tab" for n in nodes(desktop)) == 2
@@ -81,18 +96,28 @@ def test(binary):
         clip = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(clip)
         ui, window = clip.isolated_window(proc)
+        click("Command palette")
+        prompt = wait("Command")
+        assert Atspi.EditableText.set_text_contents(prompt, "inspect vt")
+        time.sleep(.3)
+        click("Inspect VT events")
+        click("Cells")
+        click("Close inspector")
         ui.press(window, "F1")
         for control in ("VT events", "Pause", "Resume", "Clear", "Cells", "Close inspector"):
             click(control)
         click("Settings")
+        click("Bidirectional text, On")
+        click("Bidirectional text, Off")
+        wait("Bidirectional text, On")
         click("Terminal settings")
         click("Next History lines")
         wait("History lines, 11000")
         click("Save")
         wait("terminal", True)
         data = tomllib.loads(config.read_text())
-        assert data["scrollback"] == 11000 and data["shell"] == command
-        print("AT-SPI text, caret, concealment, tabs, inspector and settings passed")
+        assert data["bidi"] and data["scrollback"] == 11000 and data["shell"] == command
+        print("AT-SPI text, caret, concealment, RTL geometry, selection, image, palette, inspector and settings passed")
     finally:
         proc.terminate()
         proc.wait(timeout=3)
@@ -101,6 +126,7 @@ def test(binary):
 if __name__ == "__main__":
     if sys.argv[1:] == ["--child"]:
         print("Hello 👩🏾‍💻 \x1b[8mdo-not-say\x1b[0m okay", flush=True)
+        print("\x1b[3;1Htest אבג 42 end\x1b[4;1H\x1b_Ga=T,i=1,s=1,v=1,f=24,C=1,q=2;AQID\x1b\\\x1b[2;1H",end="",flush=True)
         time.sleep(24)
     elif sys.argv[1:2] == ["--inside"]:
         if (os.getenv("GSETTINGS_BACKEND") != "memory"

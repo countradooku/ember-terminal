@@ -13,3 +13,4 @@ ember-motion.workspace = true
 ember-layout.workspace = true
 ember-graphics = {path="../graphics"}
 unicode-script = "0.5.9"
+ember-bidi = {path="../bidi"}

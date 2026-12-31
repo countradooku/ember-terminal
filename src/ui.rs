@@ -1496,14 +1496,17 @@ impl Ui {
         let p = self.active();
         let u = x - p.area.x - self.r.pad();
         let v = y - p.area.y - self.r.pad();
+        let visual = (u / self.r.cw).clamp(0, p.size.num_cols as i32 - 1) as usize;
+        let row = (v / self.r.ch).clamp(0, p.size.num_lines as i32 - 1) as usize;
+        let (col, rtl) = self
+            .screen
+            .layout(p.id)
+            .map_or((visual, false), |m| m.hit(row, visual));
+        let left = (u % self.r.cw < self.r.cw / 2) ^ rtl;
         (
-            (u / self.r.cw).clamp(0, p.size.num_cols as i32 - 1) as usize,
-            (v / self.r.ch).clamp(0, p.size.num_lines as i32 - 1) as usize,
-            if u % self.r.cw < self.r.cw / 2 {
-                Side::Left
-            } else {
-                Side::Right
-            },
+            col.min(p.size.num_cols as usize - 1),
+            row,
+            if left { Side::Left } else { Side::Right },
         )
     }
     fn inspector_bounds(&self) -> Rect {
@@ -2289,6 +2292,7 @@ impl Ui {
             let (col, row, _) = self.cell_at(self.pointer);
             (col, row)
         });
+        self.screen.begin_frame(self.s.bidi);
         let r = &mut self.r;
         r.begin();
         let (cw, ch, bar, pad) = (r.cw, r.ch, r.bar(), (r.bar() - r.ch) / 2);

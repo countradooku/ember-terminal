@@ -15,6 +15,12 @@ pub const MUTED: u32 = 0x9ca9be;
 pub const TEXT: u32 = 0xe6ecf5;
 pub const EDGE: u32 = 0x303743;
 pub const PANEL: u32 = 0x222936;
+pub struct VisibleImage {
+    pub area: ember_layout::Rect,
+    pub protocol: &'static str,
+    pub width: u32,
+    pub height: u32,
+}
 #[derive(Default)]
 pub struct Screen {
     cells: Vec<(Point, Cell)>,
@@ -27,6 +33,9 @@ pub struct Screen {
     pub ligatures: bool,
     pub contextual_shaping: bool,
     word: String,
+    pub bidi: bool,
+    pub images: Vec<VisibleImage>,
+    layouts: Vec<(u64, ember_bidi::Layout)>,
 }
 const PLACEHOLDER: char = '\u{10eeee}';
 fn encoded_id(color: Color) -> u32 {
@@ -38,6 +47,17 @@ fn encoded_id(color: Color) -> u32 {
     }
 }
 impl Screen {
+    pub fn begin_frame(&mut self, bidi: bool) {
+        self.bidi = bidi;
+        self.layouts.clear();
+        self.images.clear();
+    }
+    pub fn layout(&self, id: u64) -> Option<&ember_bidi::Layout> {
+        self.layouts
+            .iter()
+            .find(|(pane, _)| *pane == id)
+            .map(|(_, layout)| layout)
+    }
     pub fn reset_motion(&mut self) {
         self.glide.reset();
     }
@@ -111,12 +131,86 @@ impl Screen {
             w: area.w - 2 * r.pad(),
             h: area.h - 2 * r.pad(),
         };
+        let mut draw_image = |r: &mut Renderer, picture: &ember_graphics::Placement| {
+            let mut shown = false;
+            let mut part = |p: &ember_graphics::Placement| {
+                if let Some(area) = r.picture(p, viewport, offset as i32)
+                    && !shown
+                    && self.images.len() < 256
+                {
+                    self.images.push(VisibleImage {
+                        area,
+                        protocol: p.protocol(),
+                        width: p.image.width,
+                        height: p.image.height,
+                    });
+                    shown = true;
+                }
+            };
+            if let Some(regions) = &picture.regions {
+                let mut fragment = picture.clone();
+                for &[l, t, right, b] in regions.iter() {
+                    fragment.clip = Some([
+                        l + picture.col,
+                        t + picture.row,
+                        right + picture.col,
+                        b + picture.row,
+                    ]);
+                    part(&fragment);
+                }
+            } else {
+                part(picture)
+            }
+        };
         let front = pictures.partition_point(|p| p.z < 0);
-        for picture in &pictures[..front] {
-            r.picture(picture, viewport, offset as i32)
+        let under = pictures[..front].partition_point(|p| p.z < i32::MIN / 2);
+        for picture in &pictures[..under] {
+            draw_image(r, picture)
+        }
+        let layout = if self.bidi {
+            ember_bidi::Layout::build(
+                &self.cells,
+                offset,
+                p.size.num_lines as usize,
+                p.size.num_cols as usize,
+            )
+        } else {
+            ember_bidi::Layout::default()
+        };
+        // A negative z index normally puts a picture between cell fills and
+        // text. Only pay for a separate background pass when that layer exists.
+        let separate = under < front;
+        if separate {
+            for (point, c) in &self.cells {
+                let f = c.flags;
+                if f.intersects(F::WIDE_CHAR_SPACER | F::LEADING_WIDE_CHAR_SPACER)
+                    || c.bg == Color::Named(Named::Background) && !f.contains(F::INVERSE)
+                {
+                    continue;
+                }
+                let back = if f.contains(F::INVERSE) {
+                    let fg = theme.resolve(&colors, c.fg);
+                    if f.contains(F::DIM) { dim(fg) } else { fg }
+                } else {
+                    theme.resolve(&colors, c.bg)
+                };
+                let x = x0 + layout.row(point.line.0).visual(point.column.0) as i32 * cw;
+                let y = y0 + (point.line.0 + offset as i32) * ch;
+                let w = if f.contains(F::WIDE_CHAR) { 2 * cw } else { cw };
+                if x + w <= area.x + area.w && y + ch <= area.y + area.h {
+                    r.background(x, y, w, ch, back)
+                }
+            }
+            for picture in &pictures[under..front] {
+                draw_image(r, picture)
+            }
         }
         let cursor_color = theme.index(&colors, 258);
-        let cx = x0 + cursor.point.column.0 as i32 * cw;
+        let cx = x0
+            + layout
+                .row(cursor.point.line.0)
+                .visual(cursor.point.column.0) as i32
+                * cw;
         let cy = y0 + (cursor.point.line.0 + offset as i32) * ch;
         let visible = cy >= y0 && cy + ch <= area.y + area.h;
         if active {
@@ -150,12 +244,19 @@ impl Screen {
         };
         let mut width = cw;
         let mut skip = 0;
+        let mut pending = 0;
+        let mut run_start = 0;
+        let mut run_len = 0;
+        let mut tints = [0; shaping::MAX_COLUMNS];
         for (idx, (point, c)) in self.cells.iter().enumerate() {
             let f = c.flags;
             if f.intersects(F::WIDE_CHAR_SPACER | F::LEADING_WIDE_CHAR_SPACER) {
                 continue;
             }
-            let x = x0 + point.column.0 as i32 * cw;
+            let row = layout.row(point.line.0);
+            let col = point.column.0;
+            let visual = row.visual(col);
+            let x = x0 + visual as i32 * cw;
             let y = y0 + (point.line.0 + offset as i32) * ch;
             let w = if f.contains(F::WIDE_CHAR) { 2 * cw } else { cw };
             if x + w > area.x + area.w || y + ch > area.y + area.h {
@@ -169,7 +270,8 @@ impl Screen {
             if f.contains(F::INVERSE) {
                 std::mem::swap(&mut fg, &mut back)
             }
-            if selection.is_some_and(|s| s.contains(*point)) {
+            let selected = selection.is_some_and(|s| s.contains(*point));
+            if selected {
                 back = theme.selection;
                 fg = theme.on_selection()
             }
@@ -180,9 +282,13 @@ impl Screen {
                     back = cursor_color
                 }
             }
-            if back != bg
-                || (has_image
-                    && (c.bg != Color::Named(Named::Background) || f.contains(F::INVERSE)))
+            if selected
+                || (*point == cursor.point && shape == CursorShape::Block && !moving)
+                || (!separate
+                    && (back != bg
+                        || ((has_image || under > 0)
+                            && (c.bg != Color::Named(Named::Background)
+                                || f.contains(F::INVERSE)))))
             {
                 r.background(x, y, w, ch, back)
             }
@@ -190,24 +296,48 @@ impl Screen {
                 continue;
             }
             let style = u8::from(f.contains(F::BOLD)) + 2 * u8::from(f.contains(F::ITALIC));
-            if skip > 0 {
-                skip -= 1
-            } else if self.contextual_shaping
+            // Finish all backgrounds before painting a joined word. Recolor
+            // cached glyphs in visual columns without splitting their shaping.
+            if pending == 0
+                && skip == 0
+                && self.contextual_shaping
                 && !c.c.is_ascii()
-                && selection.is_none()
-                && back == bg
-                && c.bg == Color::Named(Named::Background)
-                && !f.contains(F::INVERSE)
                 && let Some((following, columns)) = shaping::word(
                     &self.cells[idx..],
-                    (shape != CursorShape::Hidden).then_some(cursor.point),
-                    ((area.x + area.w - x) / cw) as usize,
+                    row,
+                    (p.size.num_cols as usize).saturating_sub(col),
                     &mut self.word,
                 )
             {
-                skip = following;
-                r.word((x, y), &self.word, columns, style, fg)
+                let columns = usize::from(columns);
+                let start = if row.rtl(col) {
+                    visual + (w / cw) as usize - columns
+                } else {
+                    visual
+                };
+                if x0 + (start + columns) as i32 * cw <= area.x + area.w {
+                    run_start = start;
+                    run_len = columns;
+                    pending = following + 1;
+                }
+            }
+            if pending > 0 {
+                let pos = visual - run_start;
+                tints[pos..pos + (w / cw) as usize].fill(fg);
+                pending -= 1;
+                if pending == 0 {
+                    r.tinted_word(
+                        (x0 + run_start as i32 * cw, y),
+                        &self.word,
+                        run_len as u8,
+                        style,
+                        &tints[..run_len],
+                    );
+                }
+            } else if skip > 0 {
+                skip -= 1;
             } else if self.ligatures
+                && !row.rtl(col)
                 && operator(c.c)
                 && c.extra.is_none()
                 && !f.intersects(F::ALL_UNDERLINES | F::STRIKEOUT | F::INVERSE | F::WIDE_CHAR)
@@ -219,6 +349,7 @@ impl Screen {
                 for (j, (next, cell)) in self.cells[idx + 1..].iter().take(7).enumerate() {
                     if next.line != point.line
                         || next.column.0 != point.column.0 + j + 1
+                        || row.visual(next.column.0) != visual + j + 1
                         || *next == cursor.point
                         || !operator(cell.c)
                         || cell.flags != f
@@ -235,7 +366,7 @@ impl Screen {
             } else if !matches!(c.c, '─'..='▟') || !box_glyph(r, x, y, c.c, fg) {
                 r.glyph(
                     (x, y),
-                    c.c,
+                    row.mirror(col, c.c),
                     c.zerowidth().unwrap_or_default(),
                     (w / cw) as u8,
                     style,
@@ -278,6 +409,9 @@ impl Screen {
                 r.rect(x, y + ch / 2, w, 1, fg)
             }
         }
+        if !layout.empty() {
+            self.layouts.push((p.id, layout));
+        }
         let edge = |r: &mut Renderer, x, y, w, h| r.rect(x, y, w, h, cursor_color);
         let cx = cx.min(area.x + area.w - width);
         match shape {
@@ -293,7 +427,7 @@ impl Screen {
             _ => {}
         }
         for picture in &pictures[front..] {
-            r.picture(picture, viewport, offset as i32)
+            draw_image(r, picture)
         }
         if offset > 0 && history > 0 {
             let h = (area.h * p.size.num_lines as i32 / (history as i32 + p.size.num_lines as i32))

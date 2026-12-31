@@ -47,6 +47,7 @@ const NAMES: [&[&str]; 6] = [
         "Cursor glide",
         "Ligatures",
         "Shape words",
+        "Bidirectional text",
     ],
     &[
         "Background",
@@ -120,6 +121,7 @@ const HINTS: [&[&str]; 6] = [
         "Movement duration. Choose Off for instant jumps.",
         "Combine operators in compatible monospace fonts.",
         "Join adjacent letters in complex scripts.",
+        "Reorder mixed text visually. Copy keeps logical order.",
     ],
     &[
         "Type six hexadecimal digits.",
@@ -396,6 +398,7 @@ impl Editor {
             (0, 6) => toggle(s.blink),
             (0, 8) => toggle(s.ligatures),
             (0, 9) => toggle(s.contextual_shaping),
+            (0, 10) => toggle(s.bidi),
             (0, 7) if s.cursor_glide_ms == 0 => "Off".into(),
             (0, 7) => format!("{} ms", s.cursor_glide_ms),
             (1, 0) => s.background.clone(),
@@ -557,6 +560,7 @@ impl Editor {
             (0, 6) => s.blink = !s.blink,
             (0, 8) => s.ligatures = !s.ligatures,
             (0, 9) => s.contextual_shaping = !s.contextual_shaping,
+            (0, 10) => s.bidi = !s.bidi,
             (0, 7) => {
                 s.cursor_glide_ms = (s.cursor_glide_ms as i32 + delta * 15).clamp(0, 240) as u16;
                 self.replay = true;
@@ -857,6 +861,27 @@ impl Editor {
         };
         text(r, 0, 0, "~/projects", t.palette[6], true);
         text(r, 0, 11, "main", t.palette[5], false);
+        if self.page == 0 && self.row >= 9 && rows >= 4 && end - x0 >= 20 * cw {
+            text(r, 1, 0, "❯", t.accent, true);
+            text(r, 1, 2, "echo 'مرحبا 123'", t.fg, false);
+            let start = if self.draft.bidi { 4 } else { 0 };
+            text(
+                r,
+                2,
+                if self.draft.bidi { 0 } else { 6 },
+                "123",
+                t.palette[6],
+                false,
+            );
+            if self.draft.contextual_shaping {
+                r.word((x0 + start * cw, line(2)), "مرحبا", 5, 0, t.fg);
+            } else if self.draft.bidi {
+                text(r, 2, start, "ابحرم", t.fg, false);
+            } else {
+                text(r, 2, start, "مرحبا", t.fg, false);
+            }
+            return;
+        }
         if rows >= 5 {
             text(r, 1, 0, "❯", t.accent, true);
             text(r, 1, 2, "ls -la", t.fg, false);
@@ -1183,7 +1208,7 @@ impl Editor {
                 r.text(split + cw, ty, &value, GOLD, tail - cw, false);
             } else if matches!(
                 (self.page, i),
-                (5, 3..=9) | (4, 3) | (0, 6 | 8) | (2, 3..=8 | 10 | 11) | (3, 0..=3 | 6 | 7)
+                (5, 3..=9) | (4, 3) | (0, 6 | 8..=10) | (2, 3..=8 | 10 | 11) | (3, 0..=3 | 6 | 7)
             ) {
                 let on = value == "On";
                 let x = tail - 8 * cw;
@@ -1358,6 +1383,13 @@ impl Editor {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn each_setting_has_help() {
+        for (page, fields) in NAMES.iter().enumerate() {
+            assert_eq!(fields.len(), HINTS[page].len(), "{}", PAGES[page]);
+        }
+    }
+
     #[test]
     fn background_preview_edits_and_cancellation() {
         let base = Settings::default();

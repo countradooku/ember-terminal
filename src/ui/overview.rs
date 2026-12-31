@@ -212,6 +212,8 @@ impl Ui {
         }
         let mut screen = Screen::default();
         screen.ligatures = self.s.ligatures;
+        screen.contextual_shaping = self.s.contextual_shaping;
+        screen.bidi = self.s.bidi;
         for i in grid.visible(n) {
             let t = &self.tabs[items[i]];
             let active = items[i] == self.tab;

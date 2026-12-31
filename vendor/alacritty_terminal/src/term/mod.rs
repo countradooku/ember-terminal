@@ -1158,9 +1158,9 @@ impl<T: EventListener> Handler for Term<T> {
         if self.marks.len()>=8192 { self.marks.pop_front(); }
         self.marks.push_back(entry)
     }
-    // Ember: XTSMGRAPHICS read-only register and geometry queries.
-    fn graphics_attribute(&mut self, item: u16, action: u16) {
-        let reply = self.graphics.attribute(item, action, self.columns(), self.screen_lines());
+    // Ember: XTSMGRAPHICS register count and geometry.
+    fn graphics_attribute(&mut self, item: u16, action: u16, values: [u16; 2]) {
+        let reply = self.graphics.graphics_attribute(item, action, values, self.columns(), self.screen_lines());
         self.event_proxy.send_event(Event::PtyWrite(reply));
     }
     fn images_enabled(&self)->bool { !self.graphics.disabled }
@@ -1709,6 +1709,7 @@ impl<T: EventListener> Handler for Term<T> {
         // Cleared cells have current background color set.
         let bg = self.grid.cursor.template.bg;
         let line = cursor.point.line;
+        self.graphics.active.erase_sixel([start.0 as i32,line.0,end.0 as i32,line.0+1]);
         self.damage.damage_line(line.0 as usize, start.0, end.0);
         let row = &mut self.grid[line];
         for cell in &mut row[start..end] {
@@ -1828,6 +1829,7 @@ impl<T: EventListener> Handler for Term<T> {
             ansi::LineClearMode::All => (Column(0), Column(self.columns())),
         };
 
+        self.graphics.active.erase_sixel([left.0 as i32,point.line.0,right.0 as i32,point.line.0+1]);
         self.damage.damage_line(point.line.0 as usize, left.0, right.0 - 1);
 
         let row = &mut self.grid[point.line];
@@ -1940,8 +1942,10 @@ impl<T: EventListener> Handler for Term<T> {
         match mode {
             ansi::ClearMode::All=>self.graphics.active.erase(0,i32::MAX),
             ansi::ClearMode::Saved=>self.graphics.active.erase(i32::MIN,0),
-            ansi::ClearMode::Above=>self.graphics.active.erase(0,line+1),
-            ansi::ClearMode::Below=>self.graphics.active.erase(line,i32::MAX),
+            ansi::ClearMode::Above | ansi::ClearMode::Below => {
+                let col = self.grid.cursor.point.column.0 as i32;
+                self.graphics.active.erase_display(line,col,matches!(mode,ansi::ClearMode::Above));
+            },
         }
         let bg = self.grid.cursor.template.bg;
 
@@ -1952,7 +1956,7 @@ impl<T: EventListener> Handler for Term<T> {
                 let cursor = self.grid.cursor.point;
 
                 // If clearing more than one line.
-                if cursor.line > 1 {
+                if cursor.line > 0 {
                     // Fully clear all lines before the current line.
                     self.grid.reset_region(..cursor.line);
                 }

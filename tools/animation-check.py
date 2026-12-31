@@ -43,8 +43,9 @@ if __name__ == "__main__":
         with tempfile.TemporaryDirectory() as home:
             env = dict(PATH=os.environ["PATH"], HOME=home, XDG_RUNTIME_DIR=home,
                        LANG="C.UTF-8")
-            if "VK_DRIVER_FILES" in os.environ:
-                env["VK_DRIVER_FILES"] = os.environ["VK_DRIVER_FILES"]
+            for name in ("VK_DRIVER_FILES", "DRI_PRIME"):
+                if name in os.environ:
+                    env[name] = os.environ[name]
             subprocess.run(["xvfb-run", "-a", "-s", "-screen 0 1600x1080x24 -nolisten tcp",
                             sys.executable, "-I", __file__, "--inside",
                             str(Path(sys.argv[1]).resolve())], env=env, check=True, timeout=16)

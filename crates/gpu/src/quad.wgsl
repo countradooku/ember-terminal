@@ -10,9 +10,17 @@ struct Out {
 @vertex fn vertex(@builtin(vertex_index) n: u32, @location(0) rect: vec4i,
                   @location(1) src: vec4u, @location(2) rgb: u32, @location(3) kind: u32) -> Out {
     let v = vec2f(f32(n & 1u), f32(n >> 1u));
-    let px = vec2f(rect.xy) + v * vec2f(rect.zw);
+    var delta = v * vec2f(rect.zw);
+    var uv = v * vec2f(src.zw);
+    if kind > 3u {
+        let left = f32((kind >> 2u) & 32767u);
+        let right = f32(kind >> 17u);
+        delta.x = select(left, f32(rect.z) - right, v.x > 0.0);
+        uv.x = delta.x * f32(src.z) / f32(rect.z);
+    }
+    let px = vec2f(rect.xy) + delta;
     let tint = vec3f(vec3u(rgb >> 16u, rgb >> 8u, rgb) & vec3u(255u)) / 255.0;
-    return Out(vec4f(px * screen.xy + vec2f(-1, 1), 0, 1), vec2f(src.xy)+v*vec2f(src.zw), tint, kind);
+    return Out(vec4f(px * screen.xy + vec2f(-1, 1), 0, 1), vec2f(src.xy) + uv, tint, kind & 3u);
 }
 @fragment fn fragment(in: Out) -> @location(0) vec4f {
     var c = vec4f(in.tint, 1);

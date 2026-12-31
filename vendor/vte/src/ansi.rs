@@ -515,7 +515,7 @@ pub trait Handler {
     fn shell_mark(&mut self, code:u8, _status:Option<u16>) { self.prompt_mark(code) }
     fn report_scheme(&mut self){}
     fn report_cell_size(&mut self){}
-    fn graphics_attribute(&mut self, _item:u16, _action:u16) {}
+    fn graphics_attribute(&mut self, _item:u16, _action:u16, _values:[u16;2]) {}
     fn image(&mut self, _kind:u8, _bytes:&[u8]) {}
     fn images_enabled(&self)->bool {false}
     /// Ember: process a non-empty printable run.
@@ -1660,7 +1660,7 @@ where
         };
 
         match (action, intermediates) {
-            ('S', [b'?']) => handler.graphics_attribute(next_param_or(0), next_param_or(0)),
+            ('S', [b'?']) => handler.graphics_attribute(next_param_or(0), next_param_or(0), [next_param_or(0), next_param_or(0)]),
             ('@', []) => handler.insert_blank(next_param_or(1) as usize),
             ('A', []) => handler.move_up(next_param_or(1) as usize),
             ('B', []) | ('e', []) => handler.move_down(next_param_or(1) as usize),

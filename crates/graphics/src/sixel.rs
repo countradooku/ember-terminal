@@ -73,6 +73,8 @@ pub(super) struct Modes {
     pub right: bool,
     pub shared: bool,
     palette: Option<Box<Registers>>,
+    pub registers: Option<u16>,
+    pub geometry: Option<(u16, u16)>,
 }
 struct Raster {
     width: u32,
@@ -85,9 +87,10 @@ struct Target<'a> {
     height: usize,
     palette: &'a mut Registers,
 }
-fn pass(raw: &[u8], mut target: Option<Target<'_>>) -> Result<Raster> {
+fn pass(raw: &[u8], registers: usize, mut target: Option<Target<'_>>) -> Result<Raster> {
     let mut aspect = None;
-    let (mut i, mut x, mut y, mut width, mut height, mut index) = (0, 0usize, 0usize, 0, 0, 15);
+    let (mut i, mut x, mut y, mut width, mut height, mut index) =
+        (0, 0usize, 0usize, 0, 0, 15.min(registers - 1));
     let mut budget = MAX_PIXELS * 4;
     while let Some(&v) = raw.get(i) {
         i += 1;
@@ -102,7 +105,7 @@ fn pass(raw: &[u8], mut target: Option<Target<'_>>) -> Result<Raster> {
             b'#' => {
                 let [id, mode, a, b, c] = fields(raw, &mut i)?;
                 index = id as usize;
-                ensure!(index < 1024, "palette");
+                ensure!(index < registers, "palette");
                 if mode != 0 {
                     let value = color(mode, a, b, c)?;
                     if let Some(t) = target.as_mut() {
@@ -160,11 +163,12 @@ fn pass(raw: &[u8], mut target: Option<Target<'_>>) -> Result<Raster> {
 }
 impl Modes {
     pub fn decode(&mut self, raw: &[u8], kind: u8, bg: u32) -> Result<(Arc<Image>, [u16; 2])> {
+        let registers = usize::from(self.registers.unwrap_or(1024));
         let Raster {
             width: w,
             height: h,
             aspect,
-        } = pass(raw, None)?;
+        } = pass(raw, registers, None)?;
         let n = pixels(w, h)?;
         let (pan, pad) = aspect.unwrap_or((u32::from(kind >> 2).max(1), 1));
         // Retain original samples. Let the GPU stretch the displayed rectangle.
@@ -174,6 +178,12 @@ impl Modes {
             ((w * pad).div_ceil(pan), h)
         };
         ensure!(dw <= 32767 && dh <= 32767, "sixel display size");
+        if let Some((x, y)) = self.geometry {
+            ensure!(
+                dw <= u32::from(x) && dh <= u32::from(y),
+                "configured sixel geometry"
+            );
+        }
         let mut rgba = vec![0; 4 * n];
         if kind & 3 != 2 {
             let [_, r, g, b] = bg.to_be_bytes();
@@ -182,6 +192,7 @@ impl Modes {
         let mut palette = self.palette.as_deref().copied().unwrap_or_else(defaults);
         pass(
             raw,
+            registers,
             Some(Target {
                 buf: &mut rgba,
                 width: w as usize,

@@ -1,4 +1,4 @@
-# Ember 0.8.0 · User guide
+# Ember 0.9.0 · User guide
 
 A Linux terminal for Wayland and X11. Ember uses Rust, a Vulkan-only wgpu backend, Linux pseudo-terminals, and an adapted Alacritty terminal engine. Each split has its own process and scrollback. Press **Ctrl+,** for settings and **Ctrl Shift P** to discover commands.
 
@@ -148,16 +148,27 @@ The state directory is `$XDG_STATE_HOME/ember` or `~/.local/state/ember`. The pr
 
 Ember groups a base character and its marks into a terminal cell. A wide cluster occupies two columns. This lets a family emoji, a flag or a Korean syllable move and copy as a unit. Ember uses up to 16 additional code points per cell. Install fonts for the scripts you use. Noto Color Emoji with COLRv1 outlines was tested here. Run `python3 tools/unicode-demo.py` in a fresh pane to [compare the results](docs/images/unicode.png).
 
-- **Appearance → Shape words** is on by default. It shapes neighboring letters together for Arabic and several Indic and Southeast Asian scripts. Turn it off with `contextual_shaping = false` for programs that draw individual cells. A style change, a selection or the cursor can interrupt a run. Runs are limited to 31 columns and 256 UTF-8 bytes. Word shaping leaves terminal positions and copy order intact. Mixed-direction paragraphs still follow the terminal grid.
+- **Appearance → Shape words** is on by default. It shapes neighboring letters together for Arabic and several Indic and Southeast Asian scripts. Turn it off with `contextual_shaping = false` for programs that draw individual cells. Foreground, background, underlines, cursor and selection changes preserve the shaped word. Font weight, italic, concealment, script and direction changes can break a run. Runs are limited to 31 columns and 256 UTF-8 bytes.
+- **Appearance → Bidirectional text** enables visual reordering with `bidi = true`. Try it for Arabic and Hebrew alongside Latin text, numbers and punctuation. The preview updates when you change either text switch. Save applies the setting to the window. It defaults to off for grid applications that already reorder their own text.
 - **Terminal → Grapheme width** applies to new shells. The default `grapheme_width_method = "unicode"` counts grapheme clusters. Try `"legacy"` if an application expects per-character cursor movement. Programs can set or reset private mode 2027 and query its state. A terminal reset returns to the pane's configured default. See the [Ghostty width setting](https://ghostty.org/docs/config/reference#grapheme-width-method) for comparison.
+
+### Reading mixed text
+
+With bidirectional text enabled, run `python3 tools/bidi-demo.py` in a fresh pane. The demo clears that pane. Compare the three Arabic samples near the bottom. The letters stay joined across foreground and background changes.
+
+![Mixed Hebrew, Arabic, English and CJK text in Ember with color changes inside Arabic words](docs/images/bidi.png)
+
+Ember applies the [Unicode bidirectional algorithm](https://www.unicode.org/reports/tr9/) to visible terminal graphemes, taking the base direction from the paragraph. Soft wraps share direction context. The cursor, IME position, selection, links, mouse coordinates and accessibility runs use the same mapping. Clipboard and exported text keep logical order. A contiguous logical selection can cover several visual spans. Explicit direction controls can change how a command looks. Inspect unfamiliar input before running it.
+
+The layout starts at the top visible row and works in chunks of up to 16 rows, with an earlier break after a row reaches the 16,384-cell analysis threshold. Scrolling can therefore change the context for a paragraph that is only partially visible. Paragraphs with Kitty Unicode placeholders keep their grid placement. Rectangular selections use logical columns. Prompt and command navigation continue to follow the grid.
 
 ## Accessibility
 
-Ember uses [AccessKit](https://docs.rs/accesskit_winit/0.34.3/accesskit_winit/) to provide Linux AT-SPI support. When desktop accessibility is enabled, a screen reader can inspect visible terminal text, caret and linear selection, focus a split, switch tabs and operate Settings. Use Ctrl+, to open Settings, Tab to change section, arrows to adjust a row, and Save to commit changes. The command palette and confirmation prompts expose their labels and support keyboard input.
+Ember uses [AccessKit](https://docs.rs/accesskit_winit/0.34.3/accesskit_winit/) to provide Linux AT-SPI support. When desktop accessibility is enabled, a screen reader can inspect visible terminal text, caret and linear selection, focus a split, switch tabs and operate Settings. Use Ctrl+, to open Settings, Tab to change section, arrows to adjust a row, and Save to commit changes. Accessibility clients can select visible text and clear a selection, replace the contents of Find, Rename, tab filtering and command search fields, and activate visible command results. The terminal does not accept text replacement through AT-SPI. The inspector exposes controls to start, pause, resume or clear the trace.
 
 Ember builds the tree on demand, with updates at most once per 60 ms while the window redraws. Scroll back to read older output. Only visible rows are included. Concealed cells become spaces. Image placeholders use an object replacement character. Terminal content, tab titles and configuration labels visible in the tree are available to accessibility clients. The tree excludes queued paste contents and raw PTY input.
 
-The [AT-SPI test](tools/accessibility-check.py) uses a separate client and a private desktop bus. Reading with Orca, braille navigation, complex selection, editing through AT-SPI and image descriptions need further work.
+The tree labels up to 256 visible inline image placements with the protocol and source dimensions. Ember does not infer a description of their content. The [AT-SPI test](tools/accessibility-check.py) uses a separate client and a private desktop bus. Reading with Orca, braille navigation, free cursor editing in fields and complex selection need further testing.
 
 ## Graphics
 
@@ -167,6 +178,8 @@ Direct Kitty uploads support RGB, RGBA, PNG, zlib, chunks, query replies, placem
 
 ![Ember displaying Unicode image placeholders through tmux](docs/images/tmux.png)
 
+For [Kitty stacking](https://sw.kovidgoyal.net/kitty/graphics-protocol/), nonnegative z values draw over text. Negative values draw behind text and above ordinary backgrounds, except values below −1,073,741,824 which draw beneath colored cells. Selection and cursor highlights remain over negative layers. Spatial deletion can follow a chain of parent placements anchored in the grid. A virtual placement has no physical origin until its placeholder text is resolved for display.
+
 ### Animation
 
 Run `python3 tools/animation-demo.py` in a fresh pane. It sends an image, adds frames, plays them on a timer, stops on green and replaces that frame with blue. For [Kitty animation](https://sw.kovidgoyal.net/kitty/graphics-protocol/#animation), use `a=f` for new frames or rectangular edits, `a=a` for playback and seeking, and `a=c` for copies or alpha composition. Frame numbers start at 1. Set a duration for the root frame if you want to display it during playback. New frames default to 40 ms. A negative gap skips a frame. The loading state waits at the last frame for more data.
@@ -175,7 +188,7 @@ Ember stores complete RGBA frames in memory, even for small changes. Each image 
 
 ### Sixel
 
-Sixel supports RGB and HLS colors, repeats, transparent or solid backgrounds, raster bounds and non-square pixel ratios. Private mode 80 displays at the upper left and preserves the cursor. Mode 8452 requests cursor placement to the right. Mode 1070 selects private palettes by default. Reset it for a shared palette. Sixel placements own their image data separately from the Kitty ID namespace. Images use a separate Vulkan texture and pane clipping. Files, temporary files and shared memory are deliberately unavailable as image transports. See [coverage and limitations](COMPATIBILITY.md).
+Sixel supports RGB and HLS colors, repeats, transparent or solid backgrounds, raster bounds and non-square pixel ratios. Private mode 80 displays at the upper left and preserves the cursor. Mode 8452 requests cursor placement to the right. Mode 1070 selects private palettes by default. Reset it for a shared palette. [XTSMGRAPHICS](https://invisible-island.net/xterm/ctlseqs/ctlseqs.html) supports read, reset, set and maximum queries for the register count and the geometry. The register range is 1–1,024. Explicit dimensions must fit the current viewport and the image budget. Setting a smaller limit affects subsequent Sixel transfers. Clearing part of a line or screen clips Sixel cells while keeping the other portions visible. If an image would require more than 128 separate clip regions, Ember discards that placement. Sixel placements own their image data separately from the Kitty ID namespace. Images use a separate Vulkan texture and pane clipping. Files, temporary files and shared memory are deliberately unavailable as image transports. See [coverage and limitations](COMPATIBILITY.md).
 
 ## Copy and export
 
@@ -281,10 +294,11 @@ This is a release candidate for testing. The [compatibility notes](COMPATIBILITY
 
 ## Development
 
-The root application handles window events, commands and desktop interaction. The eighteen library crates separate updates to unrelated code.
+The root application handles window events, commands and desktop interaction. The nineteen library crates separate updates to unrelated code.
 
 | Crate | Responsibility |
 |---|---|
+| ember-bidi | Bidirectional paragraph resolution and reversible visual columns |
 | ember-access | On-demand terminal text, selection and AT-SPI controls |
 | ember-text | Grapheme boundaries, presentation selectors and widths |
 | ember-color | COLR glyph outlines, palettes and rasterization |
