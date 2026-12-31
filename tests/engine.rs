@@ -449,3 +449,181 @@ fn grapheme_mode_and_reset() {
     p.advance(&mut t, b"\x1b[?2027h\x1bc");
     assert!(!t.mode().contains(TermMode::GRAPHEME));
 }
+
+#[test]
+fn prompts_selection_and_graphics_follow_column_reflow() {
+    use alacritty_terminal::index::{Column, Line, Point, Side};
+    use alacritty_terminal::selection::{Selection, SelectionType};
+    let mut t = term(30, 8);
+    let mut parser: Processor = Processor::new();
+    parser.advance(&mut t,"\x1b]133;A\x07Prompt $ \x1b]133;B\x07cmd\r\n\x1b]133;C\x07out中abcde\x1b_Ga=T,i=8,s=1,v=1,f=24,C=1;AQID\x1b\\Xsample\r\n\x1b]133;D;0\x07\x1b]133;A\x07Prompt $ ".as_bytes());
+    let mut sel = Selection::new(
+        SelectionType::Simple,
+        Point::new(Line(1), Column(3)),
+        Side::Left,
+    );
+    sel.update(Point::new(Line(1), Column(10)), Side::Right);
+    t.selection = Some(sel);
+    for width in [30, 10, 7, 5, 16, 6, 23, 4, 36] {
+        t.resize(TermSize::new(width, 8));
+        let marks: Vec<_> = t
+            .prompt_points()
+            .map(|(p, code)| (code, t.grid()[p].c))
+            .collect();
+        assert_eq!(
+            marks,
+            [
+                (b'A', 'P'),
+                (b'B', 'c'),
+                (b'C', 'o'),
+                (b'D', 'P'),
+                (b'A', 'P')
+            ],
+            "width {width}"
+        );
+        let img = &t.graphics.active.placements[0];
+        let anchor = Point::new(Line(img.row), Column(img.col as usize));
+        assert_eq!(t.grid()[anchor].c, 'X', "image {anchor:?} at width {width}");
+        assert_eq!(
+            t.selection_to_string().as_deref(),
+            Some("中abcdeX"),
+            "width {width}"
+        );
+    }
+}
+#[test]
+fn primary_anchors_survive_alternate_screen_resize_and_history_loss() {
+    let mut t = term(18, 6);
+    let mut parser: Processor = Processor::new();
+    for _ in 0..96 {
+        parser.advance(
+            &mut t,
+            b"\x1b]133;A\x07Prompt > abc\r\n\x1b]133;C\x07output text\r\n",
+        )
+    }
+    parser.advance(&mut t, b"\x1b[?1049h\x1b]133;A\x07alt");
+    assert_eq!(t.prompt_lines().count(), 0);
+    t.resize(TermSize::new(7, 4));
+    t.resize(TermSize::new(9, 8));
+    parser.advance(&mut t, b"\x1b[?1049l");
+    let anchors: Vec<_> = t.prompt_points().collect();
+    assert!(anchors.len() > 8 && anchors.len() < 70);
+    for (p, code) in anchors {
+        assert_eq!(
+            t.grid()[p].c,
+            if code == b'A' { 'P' } else { 'o' },
+            "point {p:?}"
+        )
+    }
+}
+#[test]
+fn prompt_regions_scroll_both_directions() {
+    let mut t = term(12, 6);
+    let mut parser: Processor = Processor::new();
+    for x in b"ABCDEF" {
+        if *x != b'A' {
+            parser.advance(&mut t, b"\r\n")
+        }
+        parser.advance(&mut t, b"\x1b]133;A\x07");
+        parser.advance(&mut t, &[*x]);
+    }
+    parser.advance(&mut t, b"\x1b[2;5r\x1b[2;1H\x1b[1T");
+    assert_eq!(
+        t.prompt_points()
+            .map(|(p, _)| t.grid()[p].c)
+            .collect::<String>(),
+        "ABCDF"
+    );
+    parser.advance(&mut t, b"\x1b[2S");
+    assert_eq!(
+        t.prompt_points()
+            .map(|(p, _)| t.grid()[p].c)
+            .collect::<String>(),
+        "ACDF"
+    );
+}
+
+#[test]
+fn bounded_control_inspector_excludes_text_and_string_payloads() {
+    let mut t = term(30, 3);
+    let mut p: Processor = Processor::new();
+    let trace = t.subscribe_controls();
+    p.advance(
+        &mut t,
+        b"private text\x1b]52;c;ZGF0YQ==\x07\x1b[?25l\x1b[?25l\x1b[1;3;31;45;9m",
+    );
+    let rows = trace.newest();
+    assert_eq!(rows.len(), 3);
+    assert_eq!(rows[0].numbers, [1, 3, 31, 45]);
+    assert!(rows[0].more);
+    assert_eq!(rows[1].repeat, 2);
+    assert_eq!(rows[1].prefix, Some('?'));
+    assert_eq!(rows[2].numbers, [52, 0, 0, 0]);
+    assert_eq!(rows[2].detail, "Clipboard");
+    trace.set_paused(true);
+    p.advance(&mut t, b"\x1b[2J\x1b[0m");
+    assert_eq!(rows, trace.newest());
+    trace.set_paused(false);
+    for _ in 0..300 {
+        p.advance(&mut t, b"\x1b[0m\x1b[1m")
+    }
+    assert_eq!(trace.newest().len(), 256);
+    trace.clear();
+    assert!(trace.newest().is_empty());
+    let weak = std::sync::Arc::downgrade(&trace);
+    drop(trace);
+    assert!(weak.upgrade().is_none());
+    p.advance(&mut t, b"\x1b[3m");
+    assert!(t.subscribe_controls().newest().is_empty());
+}
+#[test]
+fn paired_shell_markers_status_prompt_cursor_and_reset() {
+    use alacritty_terminal::event::{Event, EventListener};
+    use alacritty_terminal::vte::ansi::CursorShape;
+    use std::sync::{Arc, Mutex};
+    struct Capture(Arc<Mutex<Vec<Option<u16>>>>);
+    impl EventListener for Capture {
+        fn send_event(&self, e: Event) {
+            if let Event::CommandFinished(_, status) = e {
+                self.0.lock().unwrap().push(status)
+            }
+        }
+    }
+    let log = Arc::new(Mutex::new(Vec::new()));
+    let mut t = Term::new(
+        Default::default(),
+        &TermSize::new(80, 24),
+        Capture(log.clone()),
+    );
+    let mut p: Processor = Processor::new();
+    t.prompt_cursor = true;
+    p.advance(&mut t, b"\x1b]133;D;4\x07\x1b]133;A;click_events=1\x07");
+    assert_eq!(t.cursor_style().shape, CursorShape::Beam);
+    p.advance(&mut t, b"\x1b]133;C;cmdline_url=omitted\x07");
+    assert_ne!(t.cursor_style().shape, CursorShape::Beam);
+    for byte in b"\x1b]133;D;127\x1b\\\x1b]133;D;127\x07\x1b]133;C\x07\x1b]133;D;nonnumeric\x07\x1b]133;C\x07\x1bc\x1b]133;D;5\x07"{
+        p.advance(&mut t,&[*byte])
+    }
+    assert_eq!(*log.lock().unwrap(), [Some(127), None]);
+}
+
+#[test]
+fn command_end_preserves_the_final_cell_at_wrap_boundaries() {
+    use alacritty_terminal::index::Boundary;
+    for initial in [8, 24] {
+        let mut t = term(initial, 8);
+        let mut parser: Processor = Processor::new();
+        parser.advance(&mut t, b"\x1b]133;C\x07abcdefgh\x1b]133;D;0\x07");
+        for width in [initial, 4, 9, 8, 3, 16] {
+            t.resize(TermSize::new(width, 8));
+            let (edge, code) = t.shell_boundaries().next_back().unwrap();
+            assert_eq!(code, b'D');
+            assert_eq!(
+                t.grid()[edge.sub(&t, Boundary::Grid, 1)].c,
+                'h',
+                "width {width}"
+            );
+            assert!(t.prompt_points().all(|(p, _)| p.column.0 < width));
+        }
+    }
+}

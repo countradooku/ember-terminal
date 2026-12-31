@@ -1,0 +1,11 @@
+[package]
+name = "ember-copy"
+version.workspace = true
+edition.workspace = true
+license = "MIT"
+
+[dependencies]
+alacritty_terminal.workspace = true
+ember-config.workspace = true
+ember-theme.workspace = true
+anyhow.workspace = true

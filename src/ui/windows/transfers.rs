@@ -140,7 +140,25 @@ impl App {
     }
     pub(super) fn command(&mut self, el: &ActiveEventLoop, index: usize, a: Action) -> Result<()> {
         match a {
-            NewWindow => {
+            NewWindow | EditConfig => {
+                let mut args = Vec::new();
+                if a == EditConfig {
+                    let editor = ["VISUAL", "EDITOR"]
+                        .into_iter()
+                        .filter_map(|name| std::env::var(name).ok())
+                        .find(|cmd| !cmd.trim().is_empty())
+                        .context("Set VISUAL or EDITOR to a terminal editor")?;
+                    args = shlex::split(&editor)
+                        .filter(|v| v.first().is_some_and(|program| !program.is_empty()))
+                        .context("Invalid editor command")?;
+                    args.push(
+                        self.windows[index]
+                            .config_file()?
+                            .into_os_string()
+                            .into_string()
+                            .map_err(|_| anyhow::anyhow!("Config path requires UTF-8"))?,
+                    );
+                }
                 let cwd = if self.settings.window_inherit_directory {
                     self.windows[index].active().cwd()
                 } else {
@@ -150,7 +168,7 @@ impl App {
                 if self.settings.window_inherit_font_size {
                     ui.r.set_font(self.windows[index].r.size, ui.r.scale)
                 }
-                ui.spawn(None, cwd, &[])?;
+                ui.spawn(None, cwd, &args)?;
                 self.show(ui);
             }
             Detach(one) => {

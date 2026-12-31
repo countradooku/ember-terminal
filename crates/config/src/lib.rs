@@ -2,6 +2,29 @@
 use anyhow::{Context, Result, ensure};
 use serde::Deserialize;
 use std::path::PathBuf;
+#[derive(Deserialize, serde::Serialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum CopyFormat {
+    Plain,
+    Vt,
+    Html,
+    #[default]
+    Mixed,
+}
+impl CopyFormat {
+    pub const ALL: [Self; 4] = [Self::Mixed, Self::Plain, Self::Html, Self::Vt];
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Mixed => "mixed",
+            Self::Plain => "plain",
+            Self::Html => "html",
+            Self::Vt => "vt",
+        }
+    }
+    pub fn parse(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|f| f.name() == name)
+    }
+}
 #[derive(Deserialize, serde::Serialize, Clone, PartialEq, Debug)]
 #[serde(default, deny_unknown_fields)]
 pub struct Settings {
@@ -31,6 +54,7 @@ pub struct Settings {
     pub line_height: f32,
     pub padding: u16,
     pub scroll_speed: u16,
+    pub copy_format: CopyFormat,
     pub copy_on_select: bool,
     pub vertical_tabs: bool,
     pub quick_terminal_position: String,
@@ -48,6 +72,11 @@ pub struct Settings {
     pub confirm_close: bool,
     pub scrollback: usize,
     pub shell_integration: bool,
+    pub shell_prompt_cursor: bool,
+    pub shell_prompt_title: bool,
+    pub notify_on_command_finish: String,
+    pub notify_on_command_finish_action: String,
+    pub notify_on_command_finish_after_ms: u32,
     pub shell: Vec<String>,
     pub bindings: std::collections::BTreeMap<String, String>,
     pub key_tables: std::collections::BTreeMap<String, std::collections::BTreeMap<String, String>>,
@@ -91,6 +120,7 @@ impl Default for Settings {
             line_height: 1.32,
             padding: 8,
             scroll_speed: 3,
+            copy_format: CopyFormat::default(),
             copy_on_select: false,
             vertical_tabs: false,
             quick_terminal_position: "top".into(),
@@ -108,6 +138,11 @@ impl Default for Settings {
             confirm_close: true,
             scrollback: 10000,
             shell_integration: false,
+            shell_prompt_cursor: false,
+            shell_prompt_title: false,
+            notify_on_command_finish: "never".into(),
+            notify_on_command_finish_action: "bell".into(),
+            notify_on_command_finish_after_ms: 5000,
             shell: vec![],
             key_tables: Default::default(),
             bindings: Default::default(),
@@ -157,6 +192,24 @@ impl Settings {
         ensure!(
             matches!(s.cursor.as_str(), "block" | "bar" | "underline"),
             "invalid cursor"
+        );
+        ensure!(
+            matches!(
+                s.notify_on_command_finish.as_str(),
+                "never" | "unfocused" | "always"
+            ),
+            "notify_on_command_finish must be never, unfocused or always"
+        );
+        ensure!(
+            matches!(
+                s.notify_on_command_finish_action.as_str(),
+                "bell" | "notify" | "both"
+            ),
+            "notify_on_command_finish_action must be bell, notify or both"
+        );
+        ensure!(
+            s.notify_on_command_finish_after_ms <= 86_400_000,
+            "Command delay must be at most one day"
         );
         ensure!(s.cursor_glide_ms <= 240, "cursor_glide_ms must be 0–240");
         ensure!(

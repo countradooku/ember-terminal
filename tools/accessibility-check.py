@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """AT-SPI smoke test under a private Xvfb and session bus, on Linux.
 
-Requires Python 3.11+, PyGObject, AT-SPI 2, gdbus, dbus-run-session and xvfb-run.
+Requires Python 3.11+, PyGObject, AT-SPI 2, gdbus, xprop, dbus-run-session and xvfb-run.
 """
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -65,6 +66,7 @@ def test(binary):
     command = [sys.executable, "-I", __file__, "--child"]
     with config.open("x") as f:
         print("shell =", json.dumps(command), file=f)
+        print('[bindings]\nf1 = "inspector:show"', file=f)
     proc = subprocess.Popen([binary, "--config", config])
     try:
         terminal = wait("terminal", True)
@@ -75,6 +77,13 @@ def test(binary):
         click("New tab")
         time.sleep(.4)
         assert sum(n.get_role_name() == "page tab" for n in nodes(desktop)) == 2
+        spec = importlib.util.spec_from_file_location("clip", Path(__file__).with_name("clipboard-check.py"))
+        clip = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(clip)
+        ui, window = clip.isolated_window(proc)
+        ui.press(window, "F1")
+        for control in ("VT events", "Pause", "Resume", "Clear", "Cells", "Close inspector"):
+            click(control)
         click("Settings")
         click("Terminal settings")
         click("Next History lines")
@@ -83,7 +92,7 @@ def test(binary):
         wait("terminal", True)
         data = tomllib.loads(config.read_text())
         assert data["scrollback"] == 11000 and data["shell"] == command
-        print("AT-SPI text, caret, concealment, tabs and settings passed")
+        print("AT-SPI text, caret, concealment, tabs, inspector and settings passed")
     finally:
         proc.terminate()
         proc.wait(timeout=3)

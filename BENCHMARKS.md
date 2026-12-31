@@ -1,4 +1,4 @@
-# Ember 0.7.0 performance notes
+# Ember 0.8.0 performance notes
 
 Test machine running Fedora 45 KDE Wayland with a Ryzen 9 7950X, Radeon RX 7900 XTX and RADV. Ember used the release profile with SIMD and the default 90 ms cursor animation. The [Fedora package of Ghostty](https://ghostty.org/docs/install/binary#fedora) identified itself as 1.4.0-2.fc45 with fast optimization, GTK and OpenGL 4.6. Both ran with DISPLAY unset.
 
@@ -8,13 +8,13 @@ Medians in MiB/s. Round 1 ran Ghostty first. Round 2 ran Ember first. The combin
 
 | Input | Ember 1 | Ember 2 | Ember combined | Ghostty 1 | Ghostty 2 | Ghostty combined | Difference |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| ASCII | 138.48 | 150.48 | 149.18 | 131.68 | 136.88 | 133.39 | +11.8% |
-| ANSI | 120.24 | 122.00 | 120.69 | 95.96 | 102.80 | 100.88 | +19.6% |
-| UNICODE | 134.82 | 138.38 | 136.61 | 132.10 | 138.45 | 135.23 | +1.0% |
+| ASCII | 146.23 | 146.70 | 146.57 | 138.17 | 136.72 | 137.20 | +6.8% |
+| ANSI | 121.66 | 123.19 | 122.48 | 101.68 | 104.16 | 103.63 | +18.2% |
+| UNICODE | 154.14 | 153.01 | 153.57 | 142.01 | 141.89 | 141.95 | +8.2% |
 
-Ember recorded cursor report medians of 16.79, 13.0 µs across rounds (p95 values of 21.45, 20.74 µs). Its highest sampled resident memory was 90.7 MiB.
+Ember recorded cursor report medians of 13.05, 12.91 µs across rounds (p95 values of 18.23, 16.53 µs). Its highest sampled resident memory was 90.9 MiB.
 
-Ghostty recorded cursor report medians of 25.66, 19.36 µs across rounds (p95 values of 37.13, 22.47 µs). Its highest sampled resident memory was 177.4 MiB.
+Ghostty recorded cursor report medians of 21.34, 24.15 µs across rounds (p95 values of 34.55, 25.73 µs). Its highest sampled resident memory was 177.1 MiB.
 
 The desktop remained in use. CPU load, scheduling, thermal state and compositor activity were uncontrolled. Treat the measured differences as specific to these runs.
 
@@ -37,16 +37,36 @@ done
 
 ## Implementation checks
 
-- The fifteen-crate workspace passed 62 release tests with the default features and 62 with the portable parser. The additional ignored throughput experiment can be run with `cargo test -p ember-term --test engine --release --locked -- --ignored --nocapture`.
+- The 19-crate workspace passed 91 release tests with the default features and 91 with the portable parser. The additional ignored throughput experiment can be run with `cargo test -p ember-term --test engine --release --locked -- --ignored --nocapture`.
 - During development a control-byte microbenchmark on this CPU favored wide 1.8 on some short inputs. A 64-byte scan took 1.92 ns with wide and 3.22 ns with intrinsics. At 4 KiB the times were 110.40 and 51.76 ns respectively. Early whole-parser comparisons were close. Ember uses handwritten short and long paths with baseline SSE2 on x86-64, runtime checks for AVX2, AVX-512F/BW and VL tails, plus AArch64 NEON. NEON correctness was tested under QEMU. Native ARM performance remains unmeasured.
 - During 0.1 development, a UI edit rebuilt in 0.99 seconds in a warm development build. An unchanged build took 0.09 seconds. Both measurements exclude initial dependency compilation.
 - In a 0.1 X11 session test, closing three panes brought the PTY worker count from four to one. After each ten additional tab open/close cycles, the process had one PTY worker, 31 file descriptors and 67,564, 67,564 and 67,568 KiB resident respectively. This short check preceded the final Wayland input-method change. It cannot rule out leaks.
 - On native Wayland, a 1.3-second shell test of Ember 0.1 with two cursor moves produced 37 frame submissions and three IME position updates. No new frame was submitted during the last half-second of idle time. The default blinking setting was off.
 
 
+## Release checks for 0.8.0
+
+The benchmarked x86-64 executable has SHA-256 `f5bf23b90ef2c762f3eedf801f6d8d5d54ed4f9d5be85a59be638918076d2ac4`. Formatting, Clippy with warnings denied, both release test configurations, desktop entry validation and example configuration validation passed. The two AArch64 scanner tests passed under QEMU. The color renderer suite also passed with the installed Noto Color Emoji font.
+
+### Unicode performance
+
+In an earlier 0.8 build, the mixed Unicode case ran at 134.16 MiB/s versus Ghostty’s 141.92 MiB/s. Some math symbols triggered unnecessary grapheme boundary checks. Ember now batches U+27C0 through U+27FF. A test covers every scalar in this range with six preceding sequences. The test also checks an arrow outside the range that can join an emoji. The parser-only experiment increased from a median of 302.1 to 393.1 MiB/s across three trials of each build. The table above uses fresh whole-terminal runs for both applications after this change. System load can differ between runs.
+
+### Integration checks
+
+- The [action comparison](docs/actions.md) covers the 88 names printed by Ghostty 1.4.0. All 80 Ember binding examples passed configuration validation.
+- On both native Wayland and X11 via XWayland, RADV, lavapipe and SwiftShader each passed all 153 Unicode replies and the device, Kitty and Sixel exchanges. A separate [Unicode demo](tools/unicode-demo.py) displayed joined text and color emoji on lavapipe. These cursor checks cannot certify every glyph position.
+- An [AT-SPI client](tools/accessibility-check.py) read text and the caret, checked concealment, opened a tab, switched to VT events, paused, resumed, cleared and closed the inspector, and saved a change to the history limit. No human screen-reader session was attempted.
+- On private Xvfb displays, lavapipe and SwiftShader each displayed at least three complete RGB animation cycles, a pause on green and a composited blue frame. On RADV Wayland, 20 cycles filled the 32 MiB screen budget with 128 frames, rejected frame 129 and released the data. RSS after deletion ranged from 62,904 to 63,676 KiB with 37 descriptors. Samples every 50 cycles in a separate 300-cycle image test ranged from 63,876 to 63,880 KiB with 37 descriptors.
+- The [clipboard check](tools/clipboard-check.py) read plain, HTML, mixed and VT selections with a separate GTK client. It checked concealment, regex navigation, selection adjustment, private file permissions, path paste, clear screen, prefix replay, editor arguments, grouped tab closure and a simulated KWin keyboard request. Isolated Bash, user-local Zsh and Fish sessions selected the output of `pwd`. A private D-Bus service received the expected command status and elapsed time. The default configuration sent no alerts.
+- Live preview, cancel and save, vertical tabs, hover focus, key tables, overview, OSC 7 and quick terminal settings passed on Xvfb. The session test restored three PTYs automatically and reached six after manual restore. All six hangup-resistant jobs were reaped after the test released them.
+- On XWayland, the first window move test timed out waiting for the destination to gain focus. A retry passed, including PID continuity through moves and ten open/close cycles. After cycles 1, 5 and 10, RSS was 74,148, 74,544 and 75,012 KiB with 60 descriptors. The increase needs longer observation. Three windows with four fresh shells restored on both display backends. Both geometry tests passed. A native Wayland quick terminal kept its child across three cycles and observed its exit while hidden.
+
+The memory checks are short samples and exclude dedicated GPU memory. See [reproduction commands and coverage limits](COMPATIBILITY.md#reproduce).
+
 ## Release checks for 0.7.0
 
-The benchmarked x86-64 executable has SHA-256 `968766ba17bc02ab74dbb858b5b9deec106fc42c8763ba828f3ba260c1e8cadd`. Clippy passed with warnings denied. The 77 default release tests and 77 portable release tests passed. Two AArch64 scanner tests ran under QEMU. The optional COLRv1 test rendered nine emoji sequences using a local Noto Color Emoji font.
+The earlier x86-64 executable had SHA-256 `968766ba17bc02ab74dbb858b5b9deec106fc42c8763ba828f3ba260c1e8cadd`. Clippy passed with warnings denied. The 77 default release tests and 77 portable release tests passed. Two AArch64 scanner tests ran under QEMU. The optional COLRv1 test rendered nine emoji sequences using a local Noto Color Emoji font.
 
 ### Display and driver coverage
 

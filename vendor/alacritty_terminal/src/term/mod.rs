@@ -26,9 +26,11 @@ use crate::vte::ansi::{
     StandardCharset,
 };
 
+mod anchors;
 pub mod cell;
 pub mod color;
 pub mod search;
+pub mod trace;
 
 /// Minimum number of columns.
 ///
@@ -271,8 +273,13 @@ pub struct Term<T> {
     pub dark:bool,
     pub report_dark:bool,
     grapheme_default: bool,
+    trace: Option<std::sync::Weak<trace::Trace>>,
+    command_start: Option<std::time::Instant>,
+    at_prompt: bool,
+    pub prompt_cursor: bool,
+    pub prompt_title: bool,
     prompt_base:i64,
-    marks:std::collections::VecDeque<(i64,u8)>,
+    marks:std::collections::VecDeque<(i64,Column,u8)>,
     pub graphics: ember_graphics::Graphics,
     /// Terminal focus controlling the cursor shape.
     pub is_focused: bool,
@@ -434,6 +441,11 @@ impl<T> Term<T> {
             dark:true,
             report_dark:false,
             grapheme_default: true,
+            trace: None,
+            command_start: None,
+            at_prompt: false,
+            prompt_cursor: false,
+            prompt_title: false,
             prompt_base:0,
             marks:Default::default(),
             graphics: Default::default(),
@@ -537,6 +549,11 @@ impl<T> Term<T> {
 
         // Damage everything on config updates.
         self.mark_fully_damaged();
+    }
+
+    /// Tab stops are part of the terminal state and can change via HTS/TBC.
+    pub fn is_tab_stop(&self, col: Column) -> bool {
+        self.tabs[col]
     }
 
     /// Convert the active selection to a String.
@@ -692,17 +709,9 @@ impl<T> Term<T> {
         let min_delta = cmp::min(0, num_lines as i32 - self.grid.cursor.point.line.0 - 1);
         delta = cmp::min(cmp::max(delta, min_delta), history_size as i32);
         self.vi_mode_cursor.point.line += delta;
-        if !self.mode.contains(TermMode::ALT_SCREEN){self.prompt_base-=delta as i64}
-        for placement in &mut self.graphics.active.placements {if placement.fixed(){placement.row+=delta;}}
+        self.resize_anchors(num_lines, num_cols);
 
-        let is_alt = self.mode.contains(TermMode::ALT_SCREEN);
-        self.grid.resize(!is_alt, num_lines, num_cols);
-        self.inactive_grid.resize(is_alt, num_lines, num_cols);
-
-        // Invalidate selection and tabs only when necessary.
         if old_cols != num_cols {
-            self.selection = None;
-
             // Recreate tabs list.
             self.tabs.resize(num_cols);
         } else if let Some(selection) = self.selection.take() {
@@ -733,19 +742,6 @@ impl<T> Term<T> {
     }
 
     /// Swap primary and alternate screen buffer.
-    pub fn prompt_lines(&self) -> impl DoubleEndedIterator<Item=(Line,u8)> + '_ {
-        let start=-(self.history_size() as i64);
-        let end=self.screen_lines() as i64;
-        self.marks.iter().filter_map(move |(line,code)|{
-            let row=line-self.prompt_base;
-            if row>=start && row<end && !self.mode.contains(TermMode::ALT_SCREEN){
-                Some((Line(row as i32),*code))
-            }else{None}
-        })
-    }
-
-    pub fn clear_marks(&mut self) {self.marks.clear();self.prompt_base=0;}
-
     pub fn swap_alt(&mut self) {
         self.graphics.swap(!self.mode.contains(TermMode::ALT_SCREEN));
         if !self.mode.contains(TermMode::ALT_SCREEN) {
@@ -795,6 +791,7 @@ impl<T> Term<T> {
 
         // Scroll between origin and bottom
         self.grid.scroll_down(&region, lines);
+        self.scroll_marks(origin, region.end, lines as i32);
         self.graphics.active.scroll(origin.0,region.end.0,lines as i32,self.history_size() as i32);
         self.mark_fully_damaged();
     }
@@ -815,9 +812,7 @@ impl<T> Term<T> {
         self.selection = self.selection.take().and_then(|s| s.rotate(self, &region, lines as i32));
 
         self.grid.scroll_up(&region, lines);
-        if !self.marks.is_empty() && origin.0==0 && !self.mode.contains(TermMode::ALT_SCREEN){
-            self.prompt_base+=lines as i64;
-        }
+        self.scroll_marks(origin, region.end, -(lines as i32));
         if !self.graphics.active.placements.is_empty(){
             self.graphics.active.scroll(origin.0,region.end.0,-(lines as i32),self.history_size() as i32);
         }
@@ -987,6 +982,8 @@ impl<T> Term<T> {
 
         if self.mode.contains(TermMode::VI) {
             self.config.vi_mode_cursor_style.unwrap_or(cursor_style)
+        } else if self.prompt_cursor && self.at_prompt && !self.mode.contains(TermMode::ALT_SCREEN) {
+            CursorStyle { shape: ansi::CursorShape::Beam, ..cursor_style }
         } else {
             cursor_style
         }
@@ -1120,9 +1117,43 @@ impl<T: EventListener> Handler for Term<T> {
     fn progress(&mut self, state: u8, value: Option<u8>) {
         self.event_proxy.send_event(Event::Progress(state, value));
     }
-    fn prompt_mark(&mut self,code:u8){
-        if self.mode.contains(TermMode::ALT_SCREEN){return}
-        let entry=(self.prompt_base+self.grid.cursor.point.line.0 as i64,code);
+    #[inline]
+    fn control(&mut self, code: ansi::Control<'_>) {
+        if let Some(subscriber) = &self.trace {
+            if let Some(trace) = subscriber.upgrade() {
+                trace.record(code);
+            } else {
+                self.trace = None;
+            }
+        }
+    }
+
+    fn prompt_mark(&mut self, code: u8) { self.shell_mark(code, None); }
+
+    fn shell_mark(&mut self, code: u8, status: Option<u16>) {
+        if self.mode.contains(TermMode::ALT_SCREEN) { return; }
+        match code {
+            b'A' | b'B' => {
+                self.command_start = None;
+                self.at_prompt = true;
+                if code == b'A' && self.prompt_title {
+                    self.event_proxy.send_event(Event::ShellPrompt);
+                }
+            },
+            b'C' => {
+                self.command_start = Some(std::time::Instant::now());
+                self.at_prompt = false;
+            },
+            b'D' => {
+                if let Some(start) = self.command_start.take() {
+                    self.event_proxy.send_event(Event::CommandFinished(start.elapsed(), status));
+                }
+            },
+            _ => return,
+        }
+        let cursor = &self.grid.cursor;
+        let edge = usize::from(code == b'D' && cursor.input_needs_wrap);
+        let entry = (self.prompt_base + i64::from(cursor.point.line.0), cursor.point.column + edge, code);
         if self.marks.back()==Some(&entry){return}
         if self.marks.len()>=8192 { self.marks.pop_front(); }
         self.marks.push_back(entry)
@@ -1996,6 +2027,8 @@ impl<T: EventListener> Handler for Term<T> {
     /// Reset all important fields in the term struct.
     #[inline]
     fn reset_state(&mut self) {
+        self.command_start = None;
+        self.at_prompt = false;
         self.progress(0, None);
         self.report_directory("");
         self.report_dark=false;

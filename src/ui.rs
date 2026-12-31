@@ -1,5 +1,9 @@
 mod access;
+mod clipboard;
 mod commands;
+mod completion;
+use clipboard::AfterExport;
+use ember_config::CopyFormat;
 mod icons;
 mod inspect;
 mod overview;
@@ -64,7 +68,7 @@ impl Tab {
         }
     }
 }
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, PartialEq, Debug)]
 enum Action {
     New,
     Close,
@@ -79,12 +83,16 @@ enum Action {
     Vertical,
     Horizontal,
     Focus,
+    PreviousPane,
+    SplitAuto,
     Zoom,
     Search,
     Rename,
     RenameWindow,
     RenamePane,
     Copy,
+    CopyAs(CopyFormat),
+    ClearScreen,
     Paste,
     All,
     Clear,
@@ -95,9 +103,13 @@ enum Action {
     Palette,
     Preferences,
     OpenConfig,
+    EditConfig,
+    Keyboard,
+    CloseOthers(bool),
     Profiles,
     Run(usize),
     ToTab(usize),
+    NotifyOnce,
     PreviousPrompt,
     NextPrompt,
     Output,
@@ -125,6 +137,7 @@ enum Action {
     ToggleOpacity,
     ResetSize,
     Inspect,
+    TraceControls,
     Page(bool),
 
     Vi,
@@ -147,6 +160,10 @@ use Action::*;
 const COMMANDS: &[(Action, &str, &str)] = &[
     (New, "New tab", "Ctrl Shift T"),
     (Preferences, "Settings", "Ctrl ,"),
+    (EditConfig, "Edit configuration in new window", ""),
+    (Keyboard, "Show on-screen keyboard", ""),
+    (CloseOthers(false), "Close other tabs", ""),
+    (CloseOthers(true), "Close tabs to the right", ""),
     (OpenConfig, "Open configuration file", ""),
     (Profiles, "Open shell profile", "Ctrl Shift O"),
     (NewWindow, "New window", "Ctrl Shift N"),
@@ -173,6 +190,8 @@ const COMMANDS: &[(Action, &str, &str)] = &[
     (Resize(false, 1), "Resize split right", ""),
     (Resize(true, -1), "Resize split up", ""),
     (Resize(true, 1), "Resize split down", ""),
+    (SplitAuto, "Split along longer side", ""),
+    (PreviousPane, "Focus previous pane", ""),
     (Focus, "Focus next pane", "Ctrl Shift ]"),
     (Zoom, "Toggle pane zoom", "Ctrl Shift Z"),
     (Rename, "Rename tab", "Ctrl Shift R"),
@@ -180,6 +199,10 @@ const COMMANDS: &[(Action, &str, &str)] = &[
     (RenamePane, "Rename pane", ""),
     (Vi, "Keyboard selection mode", "Ctrl Shift Space"),
     (Search, "Find in scrollback", "Ctrl Shift F"),
+    (CopyAs(CopyFormat::Plain), "Copy as plain text", ""),
+    (CopyAs(CopyFormat::Html), "Copy as HTML", ""),
+    (CopyAs(CopyFormat::Vt), "Copy with ANSI styles", ""),
+    (ClearScreen, "Clear screen and scrollback", ""),
     (Copy, "Copy selection", "Ctrl Shift C"),
     (Paste, "Paste", "Ctrl Shift V"),
     (All, "Select all", "Ctrl Shift A"),
@@ -192,6 +215,7 @@ const COMMANDS: &[(Action, &str, &str)] = &[
     (Smaller, "Decrease font size", "Ctrl -"),
     (Reset, "Reset font size", "Ctrl 0"),
     (Full, "Toggle fullscreen", "F11"),
+    (NotifyOnce, "Toggle alert on next command finish", ""),
     (PreviousPrompt, "Previous prompt", "Ctrl Shift ↑"),
     (NextPrompt, "Next prompt", "Ctrl Shift ↓"),
     (Output, "Select last command output", ""),
@@ -220,6 +244,7 @@ const COMMANDS: &[(Action, &str, &str)] = &[
     (Maximize, "Toggle maximize", ""),
     (Decorations, "Toggle window decorations", ""),
     (ResetSize, "Reset window size", ""),
+    (TraceControls, "Inspect VT events", ""),
     (Inspect, "Toggle terminal inspector", "Ctrl Shift I"),
     (WindowClose, "Close window", ""),
     (Close, "Close pane", "Ctrl Shift W"),
@@ -251,6 +276,7 @@ enum Overlay {
     Commands,
     Confirm,
     ConfirmAll,
+    ConfirmTabs(bool, u64),
     ConfirmLocked(u64, bool),
     ConfirmPaste,
 }
@@ -564,6 +590,12 @@ impl Ui {
         self.dirty = true
     }
     fn layout(&mut self) {
+        if self.inspector.trace.as_ref().is_some_and(|(id, _)| {
+            self.tabs.is_empty() || self.active().id != *id || self.inspector_bounds().w == 0
+        }) {
+            self.inspector.trace = None;
+            self.inspector.scroll = 0
+        }
         self.icons_at = Some(Instant::now());
         self.schedule_save();
         self.screen.reset_motion();
@@ -754,6 +786,17 @@ impl Ui {
                     },
                     s,
                 ),
+            Event::ShellPrompt => {
+                if active {
+                    self.title()
+                }
+            }
+            Event::CommandFinished(duration, status) => {
+                let focused = active && self.focused && !self.hidden && self.editor.is_none();
+                if let Some(message) = completion::finish(&self.s, p, focused, duration, status) {
+                    self.alert(message)
+                }
+            }
             Event::Progress(..) => {}
             Event::Notification(title, body) if self.s.desktop_notifications => {
                 ember_desktop::notify::send(&title, &body);
@@ -777,15 +820,16 @@ impl Ui {
         let n = self.tabs.len();
         match a {
             Resize(axis, direction) => {
-                let body = self.body();
                 let delta = if axis { self.r.ch } else { self.r.cw * 2 };
-                let t = &mut self.tabs[self.tab];
-                if t.tree.resize(body, t.active().id, axis, direction * delta) {
-                    t.zoom = false;
-                    self.layout();
+                self.resize_split(axis, direction * delta)
+            }
+            SplitAuto => {
+                let area = self.active().area;
+                self.action(if area.w >= area.h {
+                    Vertical
                 } else {
-                    self.alert("No divider on this axis")
-                }
+                    Horizontal
+                })
             }
             New | Vertical | Horizontal | SplitAbove | SplitLeft => {
                 let old = self.active().id;
@@ -812,6 +856,7 @@ impl Ui {
             | Export | Top | Bottom | ResetTerminal => self.extra(a),
             SaveSession | LoadSession => self.manual(a == SaveSession),
             NewWindow
+            | EditConfig
             | QuickTerminal
             | Detach(_)
             | WindowPicker(_)
@@ -829,18 +874,19 @@ impl Ui {
                     self.alert("Selection mode   h j k l move   v select   y copy   Esc exit")
                 }
             }
+            CloseOthers(right) => {
+                if self.tabs.len() > if right { self.tab + 1 } else { 1 } {
+                    self.overlay = Overlay::ConfirmTabs(right, self.active().id);
+                }
+            }
             CloseTab => self.user_close(self.tab, None),
             Next | Prev => self.switch((self.tab + if a == Next { 1 } else { n - 1 }) % n),
-            Left | Right => {
-                let i = (self.tab + if a == Right { 1 } else { n - 1 }) % n;
-                self.schedule_save();
-                self.tabs.swap(self.tab, i);
-                self.tab = i
-            }
-            Focus => {
+            Left | Right => self.offset_tab(if a == Left { -1 } else { 1 }),
+            Focus | PreviousPane => {
                 self.active().focus(false);
                 let t = &mut self.tabs[self.tab];
-                t.current = (t.current + 1) % t.panes.len();
+                let len = t.panes.len();
+                t.current = (t.current + if a == Focus { 1 } else { len - 1 }) % len;
                 self.changed()
             }
             Zoom => {
@@ -867,12 +913,20 @@ impl Ui {
                 self.overlay = Overlay::Name;
                 self.query = self.tabs[self.tab].label.clone()
             }
+            Keyboard => {
+                self.window.set_ime_allowed(false);
+                self.window.set_ime_allowed(true);
+                if let Err(e) = ember_desktop::request_keyboard() {
+                    self.alert(e.to_string())
+                }
+            }
             OpenConfig => {
                 if let Err(e) = self.open_config() {
                     self.alert(format!("Open config: {e}"))
                 }
             }
             Preferences => {
+                self.inspector.trace = None;
                 self.active().focus(false);
                 self.editor = Some(Editor::new(&self.s, self.r.size, self.r.families()));
                 self.r.configure("Hack", 14., 1.4, 8);
@@ -917,12 +971,24 @@ impl Ui {
                     Err(err) => self.alert(err.to_string()),
                 }
             }
-            Copy => {
-                let s = self.active().term.lock().selection_to_string();
-                if let Some(s) = s
-                    && self.try_store(Kind::Clipboard, s)
-                    && self.s.selection_clear_on_copy
-                {
+            NotifyOnce => {
+                let t = &mut self.tabs[self.tab];
+                let p = &mut t.panes[t.current];
+                p.notify_once = !p.notify_once;
+                let armed = p.notify_once;
+                self.alert(if armed {
+                    "Next command alert enabled · requires OSC 133"
+                } else {
+                    "Next command alert canceled"
+                })
+            }
+            Copy | CopyAs(_) => {
+                let format = if let CopyAs(f) = a {
+                    f
+                } else {
+                    self.s.copy_format
+                };
+                if self.copy_selection(format, false, true) && self.s.selection_clear_on_copy {
                     self.active().term.lock().selection = None
                 }
             }
@@ -940,12 +1006,15 @@ impl Ui {
                 );
                 t.selection = Some(sel);
             }
-            Clear => {
+            Clear | ClearScreen => {
+                use alacritty_terminal::vte::ansi::{ClearMode, Handler};
                 let mut t = self.active().term.lock();
+                if a == ClearScreen {
+                    t.clear_screen(ClearMode::All);
+                    t.goto(0, 0);
+                }
                 t.selection = None;
-                t.clear_marks();
-                t.graphics.active.erase(i32::MIN, 0);
-                t.grid_mut().clear_history()
+                t.clear_screen(ClearMode::Saved);
             }
             Larger | Smaller | Reset => {
                 let px = match a {
@@ -965,7 +1034,16 @@ impl Ui {
                 self.drag = Drag::None;
                 self.window.set_cursor(CursorIcon::Default);
             }
+            TraceControls => {
+                if !self.inspector.open {
+                    self.action(Inspect)
+                }
+                if self.inspector_bounds().w > 0 {
+                    self.inspector_action(32)
+                }
+            }
             Inspect => {
+                self.inspector.trace = None;
                 self.inspector.open = !self.inspector.open;
                 self.inspector.scroll = 0;
                 if self.inspector.open && self.inspector_bounds().w == 0 {
@@ -1078,13 +1156,11 @@ impl Ui {
                 t.toggle_vi_mode()
             }
             (_, "y") | (Key::Named(N::Enter), _) => {
-                let text = t.selection_to_string();
-                t.selection = None;
-                t.toggle_vi_mode();
                 drop(t);
-                if let Some(text) = text {
-                    self.store(Kind::Clipboard, text)
-                }
+                self.copy_selection(self.s.copy_format, false, true);
+                let mut t = self.active().term.lock();
+                t.selection = None;
+                t.toggle_vi_mode()
             }
             (_, "g") => {
                 let line = if shift {
@@ -1163,6 +1239,10 @@ impl Ui {
             Key::Character(s) => s.to_ascii_lowercase(),
             _ => String::new(),
         };
+        if self.overlay == Overlay::Find && self.search_shortcut(&e) {
+            self.window.request_redraw();
+            return;
+        }
         if self.overlay != Overlay::None {
             match key {
                 Key::Named(N::Escape) => {
@@ -1171,6 +1251,17 @@ impl Ui {
                 }
                 Key::Named(N::Enter) => match self.overlay {
                     Overlay::Confirm => self.request = Some(Request::Close),
+                    Overlay::ConfirmTabs(right, id) => {
+                        self.overlay = Overlay::None;
+                        if self.active().id == id {
+                            self.tabs.truncate(self.tab + 1);
+                            if !right {
+                                self.tabs.drain(..self.tab);
+                                self.tab = 0;
+                            }
+                            self.changed()
+                        }
+                    }
                     Overlay::ConfirmAll => self.request = Some(Request::CloseAll),
                     Overlay::ConfirmLocked(id, whole) => {
                         self.overlay = Overlay::None;
@@ -1214,6 +1305,7 @@ impl Ui {
                     self.overlay,
                     Overlay::Confirm
                         | Overlay::ConfirmAll
+                        | Overlay::ConfirmTabs(..)
                         | Overlay::ConfirmLocked(..)
                         | Overlay::ConfirmPaste
                 ) => {}
@@ -1274,20 +1366,7 @@ impl Ui {
                 if let Some((x, y)) = arrow
                     && self.tabs[self.tab].panes.len() > 1
                 {
-                    let body = self.body();
-                    let t = &mut self.tabs[self.tab];
-                    let id = t.active().id;
-                    if let Some(to) = t.tree.neighbor(body, id, x, y) {
-                        t.zoom = false;
-                        if shift {
-                            t.tree.swap(id, to);
-                            self.layout()
-                        } else if let Some(j) = t.panes.iter().position(|p| p.id == to) {
-                            t.active().focus(false);
-                            t.current = j;
-                            self.changed()
-                        }
-                    }
+                    self.focus_split(x, y, shift);
                     return;
                 }
             }
@@ -1584,13 +1663,12 @@ impl Ui {
         if !down {
             match std::mem::replace(&mut self.drag, Drag::None) {
                 Drag::Selecting => {
-                    let s = self.active().term.lock().selection_to_string();
-                    if let Some(s) = s {
-                        if self.s.copy_on_select {
-                            self.store(Kind::Clipboard, s.clone())
-                        }
-                        self.store(Kind::Primary, s)
-                    }
+                    let format = if self.s.copy_on_select {
+                        self.s.copy_format
+                    } else {
+                        CopyFormat::Plain
+                    };
+                    self.copy_selection(format, true, self.s.copy_on_select);
                 }
                 Drag::Mouse(b) => {
                     let (c, r, _) = self.cell_at(self.pointer);
@@ -1656,8 +1734,14 @@ impl Ui {
         }
         let inspector = self.inspector_bounds();
         if inspector.contains(x, y) {
-            if code == 0 && x >= self.r.width() - self.r.bar() && y < inspector.y + self.r.bar() {
-                self.action(Inspect)
+            if code == 0
+                && let Some((id, _, _)) = self
+                    .inspector
+                    .controls(inspector, self.r.bar(), self.r.cw)
+                    .into_iter()
+                    .find(|(_, _, area)| area.contains(x, y))
+            {
+                self.inspector_action(id)
             }
             return;
         }
@@ -2371,6 +2455,7 @@ impl Ui {
                 self.overlay,
                 Overlay::Confirm
                     | Overlay::ConfirmAll
+                    | Overlay::ConfirmTabs(..)
                     | Overlay::ConfirmLocked(..)
                     | Overlay::ConfirmPaste
             ) {

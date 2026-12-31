@@ -10,6 +10,8 @@ pub(super) fn label(overlay: Overlay, menu_name: &'static str) -> &'static str {
         Overlay::ConfirmLocked(_, true) => "Close tab with read-only pane?  Enter / Esc",
         Overlay::ConfirmLocked(_, false) => "Close read-only pane?  Enter / Esc",
         Overlay::ConfirmPaste => "Paste line breaks? Enter to paste · Esc to cancel",
+        Overlay::ConfirmTabs(true, _) => "Close tabs to the right? Enter / Esc",
+        Overlay::ConfirmTabs(false, _) => "Close all other tabs? Enter / Esc",
         Overlay::ConfirmAll => "Close ALL windows?  Enter to close · Esc to cancel",
         _ => "Close this window?  Enter to close · Esc to cancel",
     }
@@ -192,6 +194,12 @@ impl Ui {
                     self.r.metrics(),
                 );
             }
+            for (id, name, rect) in self
+                .inspector
+                .controls(self.inspector_bounds(), bar, self.r.cw)
+            {
+                tree.button(a::NodeId(id), name, rect)
+            }
             if let Some((s, _)) = &self.message {
                 tree.status(s)
             }
@@ -233,6 +241,10 @@ impl Ui {
                         self.switch(i)
                     }
                 } else if self.overlay == Overlay::None {
+                    if click && (31..=35).contains(&id.0) {
+                        self.inspector_action(id.0);
+                        return;
+                    }
                     let tab = &self.tabs[self.tab];
                     if let Some(i) = tab.panes.iter().position(|p| a::pane_id(p.id) == id) {
                         if i != tab.current && !tab.zoom {

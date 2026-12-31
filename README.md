@@ -18,7 +18,9 @@ Split your workspace, preview images in the shell, and reopen your layout tomorr
 
 <p align="center"><sub>12.6-second recording of Ember 0.6.0 · <a href="docs/images/graphics.png">Still image</a> · <a href="graphics-demo.py">Run the graphics demo</a></sub></p>
 
-**New in 0.7** · [Complex scripts and color emoji](GUIDE.md#unicode-and-fonts) · [Linux screen reader support](GUIDE.md#accessibility) · [Animated Kitty graphics](GUIDE.md#graphics) · [Six Vulkan and desktop combinations tested](BENCHMARKS.md#release-checks-for-070)
+**New in 0.8** · [Copy colors and styles](GUIDE.md#copy-and-export) · [Get notified when a command finishes](GUIDE.md#command-completion) · [Inspect VT events](GUIDE.md#live-windows-and-inspector) · [Compare all 88 Ghostty actions](docs/actions.md)
+
+**Also tested** · [Complex scripts and color emoji](GUIDE.md#unicode-and-fonts) · [Linux screen reader support](GUIDE.md#accessibility) · [Animated Kitty graphics](GUIDE.md#graphics) · [Six Vulkan and desktop combinations tested](BENCHMARKS.md#release-checks-for-080)
 
 ## Quick start
 
@@ -71,6 +73,15 @@ Run `python3 tools/unicode-demo.py` in a fresh pane. Fonts and fallback coverage
 
 </details>
 
+<details>
+<summary><strong>Follow control sequences in the VT inspector</strong></summary>
+
+![Ember inspector listing color changes and shell markers alongside sample output](docs/images/vt-events.png)
+
+This sample build transcript shows how a shell and a program set colors and mark command boundaries. Press **Ctrl Shift I** and choose **VT events**. Pause the list to inspect a sequence or clear it before the next command.
+
+</details>
+
 ### Work across panes and windows
 
 - **Find your place.** Use horizontal or vertical tabs, foreground program icons, live thumbnails and search. Hide the tab bar when only one tab is open.
@@ -112,16 +123,16 @@ Ember batches printable runs, coalesces PTY notifications and shares a Vulkan de
 
 **Measured PTY throughput** on a Ryzen 9 7950X and Radeon RX 7900 XTX running Fedora 45 KDE Wayland. Each row pools 14 timed samples per terminal in a 120 × 36 grid. Higher is faster.
 
-| Input | Ember 0.7.0 | Ghostty 1.4.0 | Difference |
+| Input | Ember 0.8.0 | Ghostty 1.4.0 | Difference |
 |---|---:|---:|---:|
-| ASCII | 149.18 MiB/s | 133.39 MiB/s | +11.8% |
-| ANSI colors | 120.69 MiB/s | 100.88 MiB/s | +19.6% |
-| Mixed Unicode | 136.61 MiB/s | 135.23 MiB/s | +1.0% |
+| ASCII | 146.57 MiB/s | 137.20 MiB/s | +6.8% |
+| ANSI colors | 122.48 MiB/s | 103.63 MiB/s | +18.2% |
+| Mixed Unicode | 153.57 MiB/s | 141.95 MiB/s | +8.2% |
 
-Mixed Unicode was close. Ghostty led by 0.07 MiB/s in the second round. The timer stops when the terminal answers a cursor query. A frame can reach the display later. Interactive latency, frame pacing and other hardware need separate testing. [Methodology and raw results](BENCHMARKS.md) · [Benchmark script](bench.py)
+Ember led in both rounds on this machine. The timer stops when the terminal answers a cursor query. A frame can reach the display later. Interactive latency, frame pacing and other hardware need separate testing. [Methodology and raw results](BENCHMARKS.md) · [Benchmark script](bench.py)
 
 ## Project status
 
-**0.7.0 is a testing release.** The workspace passed 77 release tests with the default features and 77 with the portable parser. The Vulkan checks covered one AMD GPU and two software drivers under Wayland and X11. Full bidirectional text layout, testing with a human screen reader user, longer memory tests and additional hardware remain open. See the [Linux compatibility report](COMPATIBILITY.md) for differences from Ghostty and the limits of the memory checks.
+**0.8.0 is a testing release.** The workspace passed 91 release tests with the default features and 91 with the portable parser. The Vulkan checks covered one AMD GPU and two software drivers under Wayland and X11. Full bidirectional text layout, testing with a human screen reader user, longer memory tests and additional hardware remain open. See the [Linux compatibility report](COMPATIBILITY.md) for differences from Ghostty and the limits of the memory checks.
 
 Developers can start with the [workspace map and test commands](GUIDE.md#development). Original Ember code uses the [MIT license](LICENSE). The project adapts parts of Alacritty, VTE and winit. See [origins and licenses](GUIDE.md#origins-and-licenses), [theme credits](THEMES.txt) and [third-party notices](THIRD-PARTY.txt).

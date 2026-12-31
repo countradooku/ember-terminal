@@ -3,7 +3,8 @@
 use std::cmp::{Ordering, max, min};
 use std::mem;
 
-use crate::index::{Boundary, Column, Line};
+use crate::index::{Boundary, Column, Line, Point};
+use super::tracking::Tracker;
 use crate::term::cell::{Flags, ResetDiscriminant};
 
 use crate::grid::row::Row;
@@ -16,6 +17,17 @@ impl<T: GridCell + Default + PartialEq> Grid<T> {
         T: ResetDiscriminant<D>,
         D: PartialEq,
     {
+        self.resize_tracked(reflow, lines, columns, &mut []);
+    }
+
+    pub(crate) fn resize_tracked<D>(&mut self, reflow: bool, lines: usize, columns: usize, points: &mut [Option<Point>])
+    where
+        T: ResetDiscriminant<D>,
+        D: PartialEq,
+    {
+        let before = self.cursor.point.line;
+        let old_top = self.topmost_line();
+        let old_bottom = self.bottommost_line();
         // Use empty template cell for resetting cells due to resize.
         let template = mem::take(&mut self.cursor.template);
 
@@ -25,10 +37,20 @@ impl<T: GridCell + Default + PartialEq> Grid<T> {
             Ordering::Equal => (),
         }
 
-        match self.columns.cmp(&columns) {
-            Ordering::Less => self.grow_columns(reflow, columns),
-            Ordering::Greater => self.shrink_columns(reflow, columns),
-            Ordering::Equal => (),
+        let delta = self.cursor.point.line - before;
+        for loc in points.iter_mut() {
+            *loc = loc.filter(|p| p.line >= old_top && p.line <= old_bottom)
+                .map(|p| Point::new(p.line + delta, p.column.min(self.last_column())))
+                .filter(|p| p.line >= self.topmost_line() && p.line <= self.bottommost_line());
+        }
+        if columns != self.columns {
+            let mut tracker = Tracker::new(points);
+            let total = if columns > self.columns {
+                self.grow_columns(reflow, columns, &mut tracker)
+            } else {
+                self.shrink_columns(reflow, columns, &mut tracker)
+            };
+            tracker.finish(points, total, self);
         }
 
         // Restore template cell.
@@ -98,7 +120,7 @@ impl<T: GridCell + Default + PartialEq> Grid<T> {
     }
 
     /// Grow number of columns in each row, reflowing if necessary.
-    fn grow_columns(&mut self, reflow: bool, columns: usize) {
+    fn grow_columns(&mut self, reflow: bool, columns: usize, tracker: &mut Tracker) -> usize {
         // Check if a row needs to be wrapped.
         let should_reflow = |row: &Row<T>| -> bool {
             let len = Column(row.len());
@@ -119,10 +141,13 @@ impl<T: GridCell + Default + PartialEq> Grid<T> {
         let mut rows = self.raw.take_all();
 
         for (i, mut row) in rows.drain(..).enumerate().rev() {
+            let next = reversed.len();
+            let mut pins = tracker.row(Line(self.lines as i32 - i as i32 - 1), 0);
             // Check if reflowing should be performed.
             let last_row = match reversed.last_mut() {
                 Some(last_row) if should_reflow(last_row) => last_row,
                 _ => {
+                    pins.place(next);
                     reversed.push(row);
                     continue;
                 },
@@ -163,6 +188,8 @@ impl<T: GridCell + Default + PartialEq> Grid<T> {
 
             // Add removed cells to previous row and reflow content.
             last_row.append(&mut cells);
+            let clear = row.is_clear();
+            pins.join(next, last_len, num_wrapped, clear);
 
             let cursor_buffer_line = self.lines - self.cursor.point.line.0 as usize - 1;
 
@@ -171,7 +198,7 @@ impl<T: GridCell + Default + PartialEq> Grid<T> {
                 let mut target = self.cursor.point.sub(self, Boundary::Cursor, num_wrapped);
 
                 // Clamp to the last column, if no content was reflown with the cursor.
-                if target.column.0 == 0 && row.is_clear() {
+                if target.column.0 == 0 && clear {
                     self.cursor.input_needs_wrap = true;
                     target = target.sub(self, Boundary::Cursor, 1);
                 }
@@ -181,12 +208,12 @@ impl<T: GridCell + Default + PartialEq> Grid<T> {
                 // this will always be either `0` or `1`.
                 let line_delta = self.cursor.point.line - target.line;
 
-                if line_delta != 0 && row.is_clear() {
+                if line_delta != 0 && clear {
                     continue;
                 }
 
                 cursor_line_delta += line_delta.0 as usize;
-            } else if row.is_clear() {
+            } else if clear {
                 if i < self.display_offset {
                     // Since we removed a line, rotate down the viewport.
                     self.display_offset = self.display_offset.saturating_sub(1);
@@ -239,10 +266,11 @@ impl<T: GridCell + Default + PartialEq> Grid<T> {
 
         // Clamp display offset in case lines above it got merged.
         self.display_offset = min(self.display_offset, self.history_size());
+        self.total_lines()
     }
 
     /// Shrink number of columns in each row, reflowing if necessary.
-    fn shrink_columns(&mut self, reflow: bool, columns: usize) {
+    fn shrink_columns(&mut self, reflow: bool, columns: usize, tracker: &mut Tracker) -> usize {
         self.columns = columns;
 
         // Remove the linewrap special case, by moving the cursor outside of the grid.
@@ -256,6 +284,7 @@ impl<T: GridCell + Default + PartialEq> Grid<T> {
 
         let mut rows = self.raw.take_all();
         for (i, mut row) in rows.drain(..).enumerate().rev() {
+            let mut pins = tracker.row(Line(self.lines as i32 - i as i32 - 1), buffered.as_ref().map_or(0, Vec::len));
             // Append lines left over from the previous row.
             if let Some(buffered) = buffered.take() {
                 // Add a column for every cell added before the cursor, if it goes beyond the new
@@ -280,6 +309,7 @@ impl<T: GridCell + Default + PartialEq> Grid<T> {
                             Vec::new()
                         } else {
                             // Since it fits, just push the existing line without any reflow.
+                            pins.place(new_raw.len());
                             new_raw.push(row);
                             break;
                         }
@@ -295,12 +325,17 @@ impl<T: GridCell + Default + PartialEq> Grid<T> {
 
                     let wide_char = mem::replace(&mut row[Column(columns - 1)], spacer);
                     wrapped.insert(0, wide_char);
+                    pins.split(new_raw.len(), columns - 1);
+                } else {
+                    pins.split(new_raw.len(), columns);
                 }
+                pins.place(new_raw.len() + 1);
 
                 // Remove wide char spacer before shrinking.
                 let len = wrapped.len();
                 if len > 0 && wrapped[len - 1].flags().contains(Flags::LEADING_WIDE_CHAR_SPACER) {
                     if len == 1 {
+                        pins.place(new_raw.len());
                         row[Column(columns - 1)].flags_mut().insert(Flags::WRAPLINE);
                         new_raw.push(row);
                         break;
@@ -364,6 +399,7 @@ impl<T: GridCell + Default + PartialEq> Grid<T> {
         }
 
         // Reverse iterator and use it as the new grid storage.
+        let total = new_raw.len();
         let mut reversed: Vec<Row<T>> = new_raw.drain(..).rev().collect();
         reversed.truncate(self.max_scroll_limit + self.lines);
         self.raw.replace_inner(reversed);
@@ -385,5 +421,6 @@ impl<T: GridCell + Default + PartialEq> Grid<T> {
 
         // Clamp the saved cursor to the grid.
         self.saved_cursor.point.column = min(self.saved_cursor.point.column, Column(columns - 1));
+        total
     }
 }

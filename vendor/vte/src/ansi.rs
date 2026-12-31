@@ -489,16 +489,30 @@ pub trait Timeout: Default {
     fn pending_timeout(&self) -> bool;
 }
 
+/// Control metadata borrowed only for the duration of a parser callback.
+/// String payloads are intentionally omitted.
+pub enum Control<'a> {
+    Csi(&'a Params, &'a [u8], char),
+    Esc(&'a [u8], u8),
+    Osc(&'a [u8]),
+    Dcs(&'a Params, &'a [u8], char),
+    Apc,
+}
+
 /// Type that handles actions from the parser.
 ///
 /// XXX Should probably not provide default impls for everything, but it makes
 /// writing specific handler impls for tests far easier.
 pub trait Handler {
+    #[inline]
+    fn control(&mut self, _code: Control<'_>) {}
+
     // Ember: structured desktop hints, subject to UI policy.
     fn report_directory(&mut self, _uri: &str) {}
     fn notify(&mut self, _title: String, _body: String) {}
     fn progress(&mut self, _state: u8, _value: Option<u8>) {}
     fn prompt_mark(&mut self, _code:u8) {}
+    fn shell_mark(&mut self, code:u8, _status:Option<u16>) { self.prompt_mark(code) }
     fn report_scheme(&mut self){}
     fn report_cell_size(&mut self){}
     fn graphics_attribute(&mut self, _item:u16, _action:u16) {}
@@ -1332,6 +1346,7 @@ where
 
     #[inline]
     fn hook(&mut self, params: &Params, intermediates: &[u8], ignore: bool, action: char) {
+        self.handler.control(Control::Dcs(params, intermediates, action));
         if action=='q' && intermediates.is_empty() && !ignore && self.handler.images_enabled() {
             let transparent=params.iter().nth(1).and_then(|v|v.first())==Some(&1);
             // Ember: preserve the DEC P1 vertical scale with the transparency bit.
@@ -1344,6 +1359,7 @@ where
     }
 
     fn apc(&mut self) {
+        self.handler.control(Control::Apc);
         if self.handler.images_enabled() {self.state.image=Some((0,Vec::new()));}
     }
     fn image_active(&self)->bool {self.state.image.is_some()}
@@ -1362,6 +1378,7 @@ where
 
     #[inline]
     fn osc_dispatch(&mut self, params: &[&[u8]], bell_terminated: bool) {
+        self.handler.control(Control::Osc(params.first().copied().unwrap_or_default()));
         let terminator = if bell_terminated { "\x07" } else { "\x1b\\" };
 
         fn unhandled(params: &[&[u8]]) {
@@ -1423,7 +1440,14 @@ where
                 if let Ok(uri) = str::from_utf8(params[1]) { self.handler.report_directory(uri); }
             },
             b"133" => {
-                if let Some(&[mark @ (b'A'..=b'D')])=params.get(1) {self.handler.prompt_mark(*mark)}
+                if let Some(&[mark @ (b'A'..=b'D')]) = params.get(1) {
+                    // Ignore metadata such as cmdline_url. Never retain command lines.
+                    let status = if *mark == b'D' {
+                        params.get(2).filter(|s| s.len() <= 5 && s.iter().all(u8::is_ascii_digit))
+                            .and_then(|s| str::from_utf8(s).ok()?.parse().ok())
+                    } else { None };
+                    self.handler.shell_mark(*mark, status)
+                }
             },
             // Set window title.
             b"0" | b"2" => {
@@ -1612,6 +1636,7 @@ where
         has_ignored_intermediates: bool,
         action: char,
     ) {
+        self.handler.control(Control::Csi(params, intermediates, action));
         macro_rules! unhandled {
             () => {{
                 debug!(
@@ -1853,6 +1878,7 @@ where
 
     #[inline]
     fn esc_dispatch(&mut self, intermediates: &[u8], _ignore: bool, byte: u8) {
+        self.handler.control(Control::Esc(intermediates, byte));
         macro_rules! unhandled {
             () => {{
                 debug!(

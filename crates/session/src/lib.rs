@@ -130,6 +130,7 @@ pub struct Pane {
     pub hold: bool,
     pub ended: Option<String>,
     pub program: String,
+    pub notify_once: bool,
     pub bell: bool,
     pub progress: Option<Progress>,
     reported_dir: Option<PathBuf>,
@@ -236,6 +237,8 @@ impl Pane {
         term.lock()
             .set_grapheme_default(settings.grapheme_width_method == "unicode");
         term.lock().dark = theme.dark();
+        term.lock().prompt_cursor = settings.shell_prompt_cursor;
+        term.lock().prompt_title = settings.shell_prompt_title;
         term.lock().graphics.background = theme.bg;
         term.lock()
             .graphics
@@ -250,6 +253,7 @@ impl Pane {
             program: String::new(),
             pid,
             last_dir: std::cell::RefCell::new(options.working_directory),
+            notify_once: false,
             bell: false,
             progress: None,
             reported_dir: None,
@@ -276,6 +280,18 @@ impl Pane {
                 let mut inbox = self.listener.progress.lock().unwrap();
                 self.progress = inbox.latest;
                 inbox.pending = false
+            }
+            Event::ShellPrompt => {
+                if let Ok(path) = std::fs::read_link(format!("/proc/{}/cwd", self.pid)) {
+                    self.title = path
+                        .file_name()
+                        .unwrap_or_else(|| path.as_os_str())
+                        .to_string_lossy()
+                        .chars()
+                        .filter(|c| !c.is_control())
+                        .take(128)
+                        .collect();
+                }
             }
             Event::Directory(uri) => {
                 self.reported_dir = if trust_osc7 {
@@ -324,6 +340,8 @@ impl Pane {
         let mut t = self.term.lock();
         t.graphics
             .configure(self.size.cell_width, self.size.cell_height, s.inline_images);
+        t.prompt_cursor = s.shell_prompt_cursor;
+        t.prompt_title = s.shell_prompt_title;
         t.set_options(config(s, self.size.num_cols as usize));
         drop(t);
         self.apply_theme(theme);

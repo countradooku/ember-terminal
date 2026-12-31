@@ -757,7 +757,7 @@ checksum = "d8b14ccef22fc6f5a8f4d7d768562a182c04ce9a3b3157b91390b52ddfdf1a76"
 
 [[package]]
 name = "ember-access"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "accesskit",
  "accesskit_winit",
@@ -768,7 +768,7 @@ dependencies = [
 
 [[package]]
 name = "ember-color"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "rustybuzz",
  "tiny-skia",
@@ -777,7 +777,7 @@ dependencies = [
 
 [[package]]
 name = "ember-config"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "anyhow",
  "serde",
@@ -786,8 +786,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "ember-copy"
+version = "0.8.0"
+dependencies = [
+ "alacritty_terminal",
+ "anyhow",
+ "ember-config",
+ "ember-theme",
+]
+
+[[package]]
 name = "ember-desktop"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "anyhow",
  "dbus",
@@ -796,7 +806,7 @@ dependencies = [
 
 [[package]]
 name = "ember-gpu"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "anyhow",
  "bytemuck",
@@ -815,7 +825,7 @@ dependencies = [
 
 [[package]]
 name = "ember-graphics"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "anyhow",
  "base64",
@@ -825,7 +835,7 @@ dependencies = [
 
 [[package]]
 name = "ember-input"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "alacritty_terminal",
  "bitflags 2.13.4",
@@ -834,15 +844,15 @@ dependencies = [
 
 [[package]]
 name = "ember-layout"
-version = "0.7.0"
+version = "0.8.0"
 
 [[package]]
 name = "ember-motion"
-version = "0.7.0"
+version = "0.8.0"
 
 [[package]]
 name = "ember-paint"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "alacritty_terminal",
  "ember-gpu",
@@ -856,7 +866,7 @@ dependencies = [
 
 [[package]]
 name = "ember-restore"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "anyhow",
  "ember-layout",
@@ -870,7 +880,7 @@ version = "0.1.0"
 
 [[package]]
 name = "ember-session"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "alacritty_terminal",
  "anyhow",
@@ -882,7 +892,7 @@ dependencies = [
 
 [[package]]
 name = "ember-settings"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "ember-config",
  "ember-gpu",
@@ -894,13 +904,14 @@ dependencies = [
 
 [[package]]
 name = "ember-term"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "alacritty_terminal",
  "anyhow",
  "arboard",
  "ember-access",
  "ember-config",
+ "ember-copy",
  "ember-desktop",
  "ember-gpu",
  "ember-input",
@@ -912,12 +923,13 @@ dependencies = [
  "ember-theme",
  "pollster",
  "regex",
+ "shlex",
  "winit",
 ]
 
 [[package]]
 name = "ember-text"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "unicode-properties",
  "unicode-segmentation",
@@ -926,7 +938,7 @@ dependencies = [
 
 [[package]]
 name = "ember-theme"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "alacritty_terminal",
  "ember-config",
@@ -934,7 +946,7 @@ dependencies = [
 
 [[package]]
 name = "ember-wallpaper"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "anyhow",
  "ember-config",

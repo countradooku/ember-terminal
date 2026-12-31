@@ -129,6 +129,11 @@ impl Selection {
         }
     }
 
+    /// Direction of the active edge for keyboard adjustments.
+    pub fn endpoints(&self) -> (Point, Point) {
+        (self.region.start.point, self.region.end.point)
+    }
+
     /// Update the end of the selection.
     pub fn update(&mut self, point: Point, side: Side) {
         self.region.end = Anchor::new(point, side);

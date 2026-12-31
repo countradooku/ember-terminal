@@ -23,7 +23,7 @@ pub fn scalar_width(c: char) -> Option<usize> {
 #[inline]
 pub fn candidate(c: char) -> bool {
     !matches!(c, '\0'..='\u{2ff}' | '\u{370}'..='\u{482}' |
-        '\u{3400}'..='\u{9fff}' | '\u{20000}'..='\u{323af}')
+        '\u{27c0}'..='\u{27ff}' | '\u{3400}'..='\u{9fff}' | '\u{20000}'..='\u{323af}')
 }
 
 pub fn cluster_width(text: &str) -> usize {
@@ -81,6 +81,21 @@ pub fn emoji(text: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn math_and_supplemental_arrows_start_new_clusters() {
+        // Some Supplemental Arrows-B can participate in emoji ZWJ sequences.
+        assert!(candidate('⤴'));
+        assert!(joined_width('🤝', &['\u{200d}'], '⤴').is_some());
+        for c in '\u{27c0}'..='\u{27ff}' {
+            assert!(!candidate(c));
+            assert_eq!(c.width(), Some(1));
+            for prefix in [" ", "x", "क्", "🤝\u{200d}", "ᄀ", "🇷"] {
+                let text = format!("{prefix}{c}");
+                assert_eq!(text.graphemes(true).next_back().unwrap(), c.to_string());
+            }
+        }
+    }
+
     #[test]
     fn presentation_and_width() {
         for s in ["1️⃣", "🌏", "🇷", "🇷🇴", "🤝🏿", "👨‍👩‍👦", "☕", "❤️"]

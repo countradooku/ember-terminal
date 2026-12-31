@@ -12,7 +12,12 @@ def probe():
     time.sleep(1.3)
     os.write(1,b'\033]9;4;1;73\033\\\033]9;4;8;80\007')
     os.write(1,b'\033]777;notify;Tests;3 < 4 & ok; stage 2\033\\')
-    time.sleep(.6)
+    time.sleep(1.2)
+    os.write(1,b'\033]133;D;11\007\033]133;C\007\033]133;D;0\007')
+    os.write(1,b'\033]133;C;cmdline_url=ignored\007')
+    time.sleep(.35)
+    os.write(1,b'\033]133;D;3\007\033]133;D;3\007')
+    time.sleep(.55)
 
 def check(binary,enabled):
     from gi.repository import Gio, GLib
@@ -32,7 +37,9 @@ def check(binary,enabled):
     with tempfile.TemporaryDirectory() as tmp:
         base=Path(tmp)
         config=base/'settings.toml'
-        config.write_text('desktop_notifications=true\n' if enabled else '')
+        config.write_text(('desktop_notifications=true\nnotify_on_command_finish="always"\n'
+                           'notify_on_command_finish_after_ms=200\n'
+                           'notify_on_command_finish_action="both"\n') if enabled else '')
         loop=GLib.MainLoop()
         proc=sp.Popen([binary,'--config',config,'--grid','70x10','-e',sys.executable,'-I',SCRIPT,'probe'],cwd=base)
         end=time.monotonic()+10
@@ -52,6 +59,10 @@ def check(binary,enabled):
                 proc.wait(timeout=4)
         print('Enabled',enabled,'messages',received,flush=True)
         assert proc.returncode==0
+        if enabled:
+            _, heading, body, actions = received.pop()
+            assert heading == 'Ember · Command finished' and not actions
+            assert body.startswith('Command exited with status 3 after ') and 'ignored' not in body
         assert received==([('Ember','Ember · Build complete','',[]),
                            ('Ember','Ember · Tests','3 &lt; 4 &amp; ok; stage 2',[])] if enabled else [])
 if __name__=='__main__':

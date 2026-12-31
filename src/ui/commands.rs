@@ -2,7 +2,7 @@ use super::*;
 use alacritty_terminal::vte::ansi::Handler;
 
 impl Ui {
-    pub(super) fn open_config(&mut self) -> Result<()> {
+    pub(super) fn config_file(&self) -> Result<PathBuf> {
         let path = self
             .config_path
             .as_ref()
@@ -21,8 +21,11 @@ impl Ui {
             f.sync_all()?;
         }
         ensure!(path.is_file(), "Expected a regular file");
+        Ok(path.canonicalize()?)
+    }
+    pub(super) fn open_config(&mut self) -> Result<()> {
         let mut cmd = std::process::Command::new("xdg-open");
-        cmd.arg(path.canonicalize()?);
+        cmd.arg(self.config_file()?);
         self.launch(cmd);
         Ok(())
     }
@@ -62,17 +65,19 @@ impl Ui {
         }
         self.layout();
     }
-    pub(super) fn prompt(&mut self, older: bool) {
+    pub(super) fn prompt(&mut self, count: i32) {
+        let older = count < 0;
+        let skip = count.unsigned_abs() as usize - 1;
         let delta = {
             let t = self.active().term.lock();
             let top = -(t.grid().display_offset() as i32);
-            let mut lines = t
+            let lines = t
                 .prompt_lines()
                 .filter_map(|(l, c)| (c == b'A').then_some(l.0));
             if older {
-                lines.rfind(|l| *l < top)
+                lines.rev().filter(|l| *l < top).nth(skip)
             } else {
-                lines.find(|l| *l > top)
+                lines.filter(|l| *l > top).nth(skip)
             }
             .map(|n| top - n)
         };
@@ -91,80 +96,36 @@ impl Ui {
         let mut t = self.active().term.lock();
         let mut start = None;
         let mut range = None;
-        for (line, code) in t.prompt_lines() {
+        for (point, code) in t.shell_boundaries() {
             match code {
                 b'A' => start = None,
-                b'C' => start = Some(line),
+                b'C' => start = Some(point),
                 b'D' => {
                     if let Some(first) = start.take()
-                        && line > first
-                        && at.is_none_or(|v| v >= first && v < line)
+                        && point > first
                     {
-                        range = Some((first, line - 1))
+                        let last = point.sub(&*t, Boundary::Grid, 1);
+                        if at.is_none_or(|v| v >= first.line && v <= last.line) {
+                            range = Some((first, last));
+                        }
                     }
                 }
                 _ => {}
             }
         }
         if let Some((a, b)) = range {
-            let mut sel =
-                Selection::new(SelectionType::Simple, Point::new(a, Column(0)), Side::Left);
-            sel.update(Point::new(b, t.last_column()), Side::Right);
+            let mut sel = Selection::new(SelectionType::Simple, a, Side::Left);
+            sel.update(b, Side::Right);
             t.selection = Some(sel);
-            t.scroll_to_point(Point::new(a, Column(0)));
+            t.scroll_to_point(a);
         } else {
             drop(t);
             self.alert("No complete OSC 133 output in history")
         }
     }
-    pub(super) fn export(&mut self, action: Action) -> Result<()> {
-        use std::{io::Write, os::unix::fs::OpenOptionsExt};
-        let text = if action == ExportSelection {
-            self.active()
-                .term
-                .lock()
-                .selection_to_string()
-                .filter(|s| !s.is_empty())
-                .ok_or_else(|| anyhow::anyhow!("No selection"))?
-        } else {
-            let screen = action == ExportScreen;
-            let t = self.active().term.lock();
-            let first = if screen {
-                Line(-(t.grid().display_offset() as i32))
-            } else {
-                t.topmost_line()
-            };
-            let last = if screen {
-                first + t.screen_lines() - 1
-            } else {
-                t.bottommost_line()
-            };
-            t.bounds_to_string(
-                Point::new(first, Column(0)),
-                Point::new(last, t.last_column()),
-            )
-        };
-        let path = ember_restore::path(false)?.with_file_name(format!(
-            "export-{}.txt",
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)?
-                .as_nanos()
-        ));
-        if let Some(dir) = path.parent() {
-            std::fs::create_dir_all(dir)?
-        }
-        std::fs::File::options()
-            .create_new(true)
-            .write(true)
-            .mode(0o600)
-            .open(&path)?
-            .write_all(text.as_bytes())?;
-        self.alert(format!("Saved {}", path.display()));
-        Ok(())
-    }
     pub(super) fn extra(&mut self, a: Action) {
         match a {
-            PreviousPrompt | NextPrompt => self.prompt(a == PreviousPrompt),
+            PreviousPrompt | NextPrompt => self.prompt(if a == PreviousPrompt { -1 } else { 1 }),
             Output => self.select_output(None),
             Page(up) => self.active().term.lock().scroll_display(if up {
                 Scroll::PageUp
@@ -192,7 +153,7 @@ impl Ui {
                 }
             }
             Export | ExportScreen | ExportSelection => {
-                if let Err(e) = self.export(a) {
+                if let Err(e) = self.export(a, AfterExport::Save) {
                     self.alert(e.to_string())
                 }
             }
@@ -224,7 +185,13 @@ impl Ui {
                 }
             }
             FindSelection => {
-                let text = self.active().term.lock().selection_to_string();
+                let text = match self.selected_plain() {
+                    Ok(s) => s,
+                    Err(e) => {
+                        self.alert(e.to_string());
+                        return;
+                    }
+                };
                 if let Some(s) = text {
                     self.overlay = Overlay::Find;
                     self.query = regex::escape(&s.chars().take(1024).collect::<String>());

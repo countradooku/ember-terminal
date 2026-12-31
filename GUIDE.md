@@ -1,4 +1,4 @@
-# Ember 0.7.0 · User guide
+# Ember 0.8.0 · User guide
 
 A Linux terminal for Wayland and X11. Ember uses Rust, a Vulkan-only wgpu backend, Linux pseudo-terminals, and an adapted Alacritty terminal engine. Each split has its own process and scrollback. Press **Ctrl+,** for settings and **Ctrl Shift P** to discover commands.
 
@@ -132,7 +132,9 @@ Press **Ctrl Shift M** to detach a tab with all its splits. **Ctrl Shift P** off
 
 Press **Ctrl Shift I** to inspect the active pane. Hover over text to see its cell position, Unicode code point, attributes and colors. Scroll inside the inspector to see terminal modes. The panel resizes the terminal and needs at least 59 available columns beside any tab sidebar. It reports PTY output bytes and retained decoded image data. GPU memory is excluded.
 
-![Terminal inspector with image placements](docs/images/inspector.png)
+Switch to **VT events** or run **Inspect VT events** from the palette to start recording controls in this pane. The panel groups repeats, keeps up to 256 records and offers Pause and Clear. Switch back to Cells or close the inspector to stop the trace. Records include control types, final bytes and limited numeric parameters. The trace omits typed keys, ordinary text, and the contents of strings such as clipboard transfers and images.
+
+![VT events captured from a sample build transcript in Ember](docs/images/vt-events.png)
 
 ## Sessions
 
@@ -175,6 +177,21 @@ Ember stores complete RGBA frames in memory, even for small changes. Each image 
 
 Sixel supports RGB and HLS colors, repeats, transparent or solid backgrounds, raster bounds and non-square pixel ratios. Private mode 80 displays at the upper left and preserves the cursor. Mode 8452 requests cursor placement to the right. Mode 1070 selects private palettes by default. Reset it for a shared palette. Sixel placements own their image data separately from the Kitty ID namespace. Images use a separate Vulkan texture and pane clipping. Files, temporary files and shared memory are deliberately unavailable as image transports. See [coverage and limitations](COMPATIBILITY.md).
 
+## Copy and export
+
+Use **Settings → Behavior → Copy format** to choose what Ctrl Shift C puts on the clipboard.
+
+| Value | What applications receive |
+|---|---|
+| `mixed` (default) | HTML plus a plain-text alternative. A rich editor can keep colors and underlines while a text editor can use plain text. |
+| `plain` | Plain text. The primary mouse selection always uses this format. |
+| `html` | HTML with escaped text and reconstructed styles. |
+| `vt` | Text with ANSI color and style sequences reconstructed from the grid. These can affect the receiving terminal. |
+
+Concealed text becomes spaces. Plain text is capped at 32 MiB and formatted output at 16 MiB. Mixed copy falls back to plain text when formatted output exceeds the limit. Use a **Copy as** command in the palette to override your preference for one selection.
+
+**Export selection**, **Export visible text** and **Export scrollback** create private plain-text files named `export-*.txt` under the session state directory. These files persist until you remove them and can contain sensitive output. The binding suffix `save` shows the path, `open` asks xdg-open to launch a viewer, `copy` copies the path and `paste` inserts the shell-quoted path into the current pane.
+
 ## Shell integration
 
 Open **Ctrl Shift O** and type `zsh` for one new tab. To make it the default, open **Ctrl+, → Terminal → Default shell**, choose the executable and press **Save**. Both pickers inspect `$SHELL`, absolute PATH entries, user-local bin directories and `/etc/shells`. Discovering a shell never executes it. Configured profiles can include arguments. The system default uses the inherited shell or account fallback.
@@ -183,9 +200,23 @@ If your shell already provides OSC 133 markers, leave Shell integration off. Oth
 
 Ember writes private temporary startup wrappers under `$XDG_RUNTIME_DIR` or `/tmp`. Bash uses an alternate rc file that reads the usual interactive .bashrc. Zsh temporarily redirects ZDOTDIR, loads the original .zshenv and .zshrc and restores the directory. Custom startup logic can conflict with wrappers. Ember removes its files when the pane is dropped. A forced shutdown can leave a private directory behind. No user startup file is edited. For manual integration instead, source [shell/ember.zsh](shell/ember.zsh) from Zsh or [shell/ember.bash](shell/ember.bash) from Bash.
 
+### Command completion
+
+Bash and Zsh hooks and shells that supply OSC 133 directly can report command boundaries. The test with Fish 4.6 used its built-in markers. **Select last command output** uses the C and D markers. Linear selections, prompt markers and fixed image anchors follow column reflow on the primary screen. Resizing across columns clears rectangular selections.
+
+Under **Terminal**, enable `shell_prompt_cursor` for a beam at the prompt or `shell_prompt_title` to show the local folder name. Choose **Toggle alert on next command finish** in the palette for a one-time alert, even for short commands in the active pane. For regular alerts, put these settings above any tables in the config file.
+
+```toml
+notify_on_command_finish = "unfocused"
+notify_on_command_finish_after_ms = 5000
+notify_on_command_finish_action = "both"
+```
+
+The default policy is `never`. Other options are `unfocused` and `always`. Use `bell` for a visual indicator, `notify` for a desktop message or `both`. A message includes elapsed time and the exit status when known. A program can emit these markers itself. Completion alerts are independent of OSC 9 and 777 desktop notifications.
+
 ## Configuration
 
-Ember reads `$XDG_CONFIG_HOME/ember/config.toml`, falling back to `~/.config/ember/config.toml`. Use `--no-config` for defaults or `--config FILE` for a specific file. See [the example](config.example.toml) for colors, font size in logical pixels, shell, saved commands, cursor and scrollback. Choose **Open configuration file** in the palette to open it with xdg-open. This creates a commented file if missing. Press Ctrl Shift L after external edits. If the file settings have changed since launch, Ember rejects a conflicting save. With `--no-config`, Save still targets the normal path and may report a conflict. Profiles are argument arrays with an executable first. The profile picker shows configured entries before discovered shells. Configured shell commands run at startup, so use a trusted config file.
+Ember reads `$XDG_CONFIG_HOME/ember/config.toml`, falling back to `~/.config/ember/config.toml`. Use `--no-config` for defaults or `--config FILE` for a specific file. See [the example](config.example.toml) for colors, font size in logical pixels, shell, saved commands, cursor and scrollback. Choose **Open configuration file** in the palette to open it with xdg-open. This creates a commented file if missing. Choose **Edit configuration in new window** to run the terminal editor specified by VISUAL or EDITOR, in that order. Ember splits quoted arguments and appends the absolute path without evaluating shell expressions. Press Ctrl Shift L after external edits. If the file settings have changed since launch, Ember rejects a conflicting save. With `--no-config`, Save still targets the normal path and may report a conflict. Profiles are argument arrays with an executable first. The profile picker shows configured entries before discovered shells. Configured shell commands run at startup, so use a trusted config file.
 
 OSC 52 clipboard reads are disabled. OSC 52 writes require an explicit setting and an active focused session. Wayland clipboard access depends on compositor support for data control or the XWayland fallback. Right-click pastes in the terminal. A paste with line breaks into a program without bracketed paste requires Enter to confirm. Esc cancels it.
 
@@ -203,8 +234,20 @@ A binding can also take an argument. For example, `"f6" = "set_font_size:20"` ch
 | `set_surface_title:Tests`, `set_tab_title:Build`, `set_window_title:Project` | Rename a pane, tab or window. Supply an empty title to reset it. |
 | `search:warning` | Open regex search with a query. |
 | `scroll_page_lines:8`, `scroll_page_fractional:0.5`, `scroll_to_row:0` | Scroll up by lines or a fraction of the pane height. Negative values scroll down. Rows count from zero at the oldest retained line. |
+| `increase_font_size:1.5`, `decrease_font_size:2` | Adjust size in logical pixels. |
+| `move_tab:-2`, `close_tab:right`, `close_tab:other` | Move relative to the active tab or close a group after confirmation. |
+| `new_split:auto`, `goto_split:previous`, `resize_split:up,20` | Split along the longer axis, focus a pane or move a divider. All three accept left, right, up and down. |
+| `goto_window:next`, `goto_window:previous` | Cycle windows in this instance. Desktop focus rules apply. |
+| `start_search`, `search_selection`, `navigate_search:next`, `end_search` | Find supports single-chord navigation bindings, including previous. |
+| `adjust_selection:right` | Also accepts left, up, down, page_up, page_down, home, end, beginning_of_line and end_of_line. |
+| `jump_to_prompt:-2` | Move to the second earlier prompt. Use positive values to move forward. |
+| `copy_to_clipboard:vt`, `write_selection_file:paste`, `write_screen_file:open`, `write_scrollback_file:copy` | See [copy and export](#copy-and-export) for formats and post-export actions. |
+| `inspector:show`, `inspector:hide`, `inspector:toggle` | Control the inspector. |
+| `show_on_screen_keyboard` | Renew the IME request and ask KWin to activate the virtual keyboard. Desktop support varies. |
 
-Separate chords by spaces for sequences. A mismatch in the main table sends the buffered prefix and unmatched key to the application. An incomplete prefix is sent after two seconds by default. Set `key_sequence_timeout_ms = 0` at the top level to wait indefinitely. Esc cancels a prefix or leaves the current table. Unmatched keys in a table are consumed. `table:name` pushes a table. `once:name` returns to the previous table after one command or a mismatch. Tables nest up to 16 levels. Use `leave` to pop one table or `leave_all` to clear the stack. Focus loss clears all tables. This example starts resize mode with Ctrl+G then R.
+See the [Ghostty action comparison](docs/actions.md) for additional examples.
+
+Separate chords by spaces for sequences. A mismatch in the main table sends the buffered prefix and unmatched key to the application. An incomplete prefix is sent after two seconds by default. Set `key_sequence_timeout_ms = 0` at the top level to wait indefinitely. By default Esc cancels a prefix or leaves the current table. Bind `"ctrl+w escape" = "end_key_sequence"` to send just Ctrl+W when followed by Escape. Unmatched keys in a table are consumed. `table:name` pushes a table. `once:name` returns to the previous table after one command or a mismatch. Tables nest up to 16 levels. Use `leave` to pop one table or `leave_all` to clear the stack. Focus loss clears all tables. This example starts resize mode with Ctrl+G then R.
 
 ```toml
 [bindings]
@@ -238,7 +281,7 @@ This is a release candidate for testing. The [compatibility notes](COMPATIBILITY
 
 ## Development
 
-The root application handles window events, commands and desktop interaction. The seventeen library crates separate updates to unrelated code.
+The root application handles window events, commands and desktop interaction. The eighteen library crates separate updates to unrelated code.
 
 | Crate | Responsibility |
 |---|---|
@@ -253,6 +296,7 @@ The root application handles window events, commands and desktop interaction. Th
 | ember-layout | Geometry, split tree, neighbor lookup, swaps |
 | ember-motion | Time-based cursor glide and redirection |
 | ember-settings | Interactive editor, draft and preview |
+| ember-copy | Selection movement, plain, HTML and VT reconstruction |
 | ember-config | TOML, profiles and shell discovery |
 | ember-theme | ANSI palette, true color and overrides |
 | ember-session | PTY worker, bounded input, event delivery |

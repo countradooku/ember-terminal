@@ -93,6 +93,30 @@ fn listen(stop: &AtomicBool, send: SendScheme) -> Result<(), dbus::Error> {
     }
     Ok(())
 }
+/// Ask KWin to show its keyboard without changing the configured input method.
+/// Other compositors may respond to the window's renewed IME request instead.
+pub fn request_keyboard() -> std::io::Result<()> {
+    static BUSY: AtomicBool = AtomicBool::new(false);
+    if BUSY.swap(true, Ordering::AcqRel) {
+        return Ok(());
+    }
+    let worker = std::thread::Builder::new()
+        .name("ember-keyboard".into())
+        .spawn(|| {
+            if let Ok(bus) = Connection::new_session() {
+                let proxy =
+                    bus.with_proxy("org.kde.KWin", "/VirtualKeyboard", Duration::from_secs(1));
+                let _: Result<(), _> =
+                    proxy.method_call("org.kde.kwin.VirtualKeyboard", "forceActivate", ());
+            }
+            BUSY.store(false, Ordering::Release);
+        });
+    if worker.is_err() {
+        BUSY.store(false, Ordering::Release)
+    }
+    worker.map(|_| ())
+}
+
 #[cfg(test)]
 mod tests {
     #[test]

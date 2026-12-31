@@ -387,6 +387,21 @@ impl Store {
             }
         }
     }
+    /// Move only grid anchors. Relative and virtual placements resolve at draw time.
+    pub fn remap_fixed(&mut self, mut map: impl FnMut(i32, i32) -> Option<(i32, i32)>) {
+        self.placements.retain_mut(|p| {
+            if !p.fixed() {
+                return true;
+            }
+            let Some((col, row)) = map(p.col, p.row) else {
+                return false;
+            };
+            p.col = col;
+            p.row = row;
+            true
+        });
+        self.prune()
+    }
     pub fn scroll(&mut self, top: i32, bottom: i32, delta: i32, history: i32) {
         self.placements.retain_mut(|p| {
             if p.fixed() && p.row < bottom && (p.row >= top || top == 0 && delta < 0) {

@@ -13,6 +13,8 @@ use crate::vte::ansi::Rgb;
 #[derive(Clone)]
 pub enum Event {
     // Ember desktop hints. Debug output deliberately omits payloads.
+    ShellPrompt,
+    CommandFinished(std::time::Duration, Option<u16>),
     Progress(u8, Option<u8>),
     Notification(String, String),
     Directory(String),
@@ -65,6 +67,8 @@ pub enum Event {
 impl Debug for Event {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         match self {
+            Event::ShellPrompt => write!(f, "ShellPrompt"),
+            Event::CommandFinished(..) => write!(f, "CommandFinished"),
             Event::Progress(..) => write!(f, "Progress"),
             Event::Notification(..) => write!(f, "Notification"),
             Event::Directory(..) => write!(f, "Directory"),

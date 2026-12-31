@@ -8,6 +8,17 @@ enum Parameter<'a> {
     Send(&'static str, &'a str),
     Cursor(N),
     Font(f32),
+    FontDelta(f32),
+    Invoke(Action),
+    Prompt(i32),
+    Adjust(ember_copy::Motion),
+    Navigate(bool),
+    EndSearch,
+    Inspector(bool),
+    MoveTab(i32),
+    FocusSplit(i32, i32),
+    ResizeSplit(bool, i32),
+    Write(Action, AfterExport),
     Tab(usize),
     Lines(i32),
     Pages(f32),
@@ -17,11 +28,102 @@ enum Parameter<'a> {
 }
 impl<'a> Parameter<'a> {
     fn parse(value: &'a str) -> Option<Self> {
+        match value {
+            "inspector:show" => return Some(Self::Inspector(true)),
+            "inspector:hide" => return Some(Self::Inspector(false)),
+            "inspector:toggle" => return Some(Self::Invoke(Action::Inspect)),
+            "open_config:os_open" => return Some(Self::Invoke(Action::OpenConfig)),
+            "open_config:new_window" => return Some(Self::Invoke(Action::EditConfig)),
+            "show_on_screen_keyboard" => return Some(Self::Invoke(Action::Keyboard)),
+            "close_tab:this" => return Some(Self::Invoke(Action::CloseTab)),
+            "close_tab:right" => return Some(Self::Invoke(Action::CloseOthers(true))),
+            "close_tab:other" => return Some(Self::Invoke(Action::CloseOthers(false))),
+            "start_search" => return Some(Self::Invoke(Action::Search)),
+            "search_selection" => return Some(Self::Invoke(Action::FindSelection)),
+            "end_search" => return Some(Self::EndSearch),
+            "clear_screen" => return Some(Self::Invoke(Action::ClearScreen)),
+            _ => {}
+        }
         let (kind, arg) = value.split_once(':')?;
+        let direction = |arg: &str| {
+            Some(match arg {
+                "left" => (-1, 0),
+                "right" => (1, 0),
+                "up" => (0, -1),
+                "down" => (0, 1),
+                _ => return None,
+            })
+        };
         if arg.len() > 4096 {
             return None;
         }
         Some(match kind {
+            "increase_font_size" | "decrease_font_size" => {
+                let delta = arg
+                    .parse::<f32>()
+                    .ok()
+                    .filter(|n| (0.1..=48.).contains(n))?;
+                Self::FontDelta(if kind == "increase_font_size" {
+                    delta
+                } else {
+                    -delta
+                })
+            }
+            "navigate_search" => Self::Navigate(match arg {
+                "next" => true,
+                "previous" => false,
+                _ => return None,
+            }),
+            "copy_to_clipboard" => Self::Invoke(Action::CopyAs(CopyFormat::parse(arg)?)),
+            "adjust_selection" => Self::Adjust(ember_copy::Motion::parse(arg)?),
+            "jump_to_prompt" => Self::Prompt(
+                arg.parse::<i32>()
+                    .ok()
+                    .filter(|v| *v != 0 && v.unsigned_abs() <= 65535)?,
+            ),
+            "move_tab" => Self::MoveTab(arg.parse().ok()?),
+            "goto_window" => Self::Invoke(Action::NextWindow(match arg {
+                "next" => true,
+                "previous" => false,
+                _ => return None,
+            })),
+            "goto_split" => match arg {
+                "previous" => Self::Invoke(Action::PreviousPane),
+                "next" => Self::Invoke(Action::Focus),
+                _ => {
+                    let (x, y) = direction(arg)?;
+                    Self::FocusSplit(x, y)
+                }
+            },
+            "new_split" => Self::Invoke(match arg {
+                "auto" => Action::SplitAuto,
+                "right" => Action::Vertical,
+                "down" => Action::Horizontal,
+                "left" => Action::SplitLeft,
+                "up" => Action::SplitAbove,
+                _ => return None,
+            }),
+            "resize_split" => {
+                let (dir, px) = arg.split_once(',')?;
+                let (x, y) = direction(dir)?;
+                let px = px.parse::<i32>().ok().filter(|v| (1..=65535).contains(v))?;
+                Self::ResizeSplit(y != 0, (x + y) * px)
+            }
+            "write_screen_file" | "write_selection_file" | "write_scrollback_file" => {
+                let target = match kind {
+                    "write_screen_file" => Action::ExportScreen,
+                    "write_selection_file" => Action::ExportSelection,
+                    _ => Action::Export,
+                };
+                let after = match arg {
+                    "copy" => AfterExport::Copy,
+                    "paste" => AfterExport::Paste,
+                    "open" => AfterExport::Open,
+                    "save" => AfterExport::Save,
+                    _ => return None,
+                };
+                Self::Write(target, after)
+            }
             "cursor_key" => Self::Cursor(match arg {
                 "up" => N::ArrowUp,
                 "down" => N::ArrowDown,
@@ -56,6 +158,71 @@ impl<'a> Parameter<'a> {
     }
 }
 impl Ui {
+    // A search overlay accepts only search commands. Do not consume a table
+    // entry or replay a terminal key sequence into the underlying program.
+    pub(super) fn search_shortcut(&mut self, e: &KeyEvent) -> bool {
+        if self.s.bindings.is_empty() {
+            return false;
+        }
+        let mut state = State::default();
+        let Some(name) = state.lookup(
+            &self.s,
+            &e.logical_key.as_ref(),
+            Some(e.physical_key),
+            self.mods,
+            Instant::now(),
+        ) else {
+            return false;
+        };
+        if matches!(
+            Parameter::parse(&name),
+            Some(
+                Parameter::EndSearch
+                    | Parameter::Navigate(_)
+                    | Parameter::Invoke(Action::Search | Action::FindSelection)
+                    | Parameter::Search(_)
+            )
+        ) {
+            return self.parameter(&name);
+        }
+        false
+    }
+    pub(super) fn focus_split(&mut self, x: i32, y: i32, swap: bool) {
+        let body = self.body();
+        let t = &mut self.tabs[self.tab];
+        let id = t.active().id;
+        if let Some(to) = t.tree.neighbor(body, id, x, y) {
+            t.zoom = false;
+            if swap {
+                t.tree.swap(id, to);
+                self.layout()
+            } else if let Some(j) = t.panes.iter().position(|p| p.id == to) {
+                t.active().focus(false);
+                t.current = j;
+                self.changed()
+            }
+        }
+    }
+    pub(super) fn resize_split(&mut self, axis: bool, delta: i32) {
+        let body = self.body();
+        let t = &mut self.tabs[self.tab];
+        if t.tree.resize(body, t.active().id, axis, delta) {
+            t.zoom = false;
+            self.layout()
+        } else {
+            self.alert("No divider on this axis")
+        }
+    }
+    pub(super) fn offset_tab(&mut self, offset: i32) {
+        let n = self.tabs.len() as i32;
+        let to = (self.tab as i32 + offset.rem_euclid(n)) % n;
+        if to as usize != self.tab {
+            let tab = self.tabs.remove(self.tab);
+            self.tab = to as usize;
+            self.tabs.insert(self.tab, tab);
+            self.schedule_save()
+        }
+    }
     pub(super) fn parameter(&mut self, value: &str) -> bool {
         use Parameter::*;
         let Some(command) = Parameter::parse(value) else {
@@ -72,7 +239,40 @@ impl Ui {
                 self.r.set_font(size, self.r.scale);
                 self.layout()
             }
-            Tab(n) => self.switch(n - 1),
+            FontDelta(n) => {
+                self.r
+                    .set_font((self.r.size + n).clamp(8., 48.), self.r.scale);
+                self.layout()
+            }
+            Invoke(Action::Search) if self.overlay == Overlay::Find => {}
+            Inspector(show) => {
+                if self.inspector.open != show {
+                    self.action(Action::Inspect)
+                }
+            }
+            Invoke(a) => self.action(a),
+            Prompt(n) => self.prompt(n),
+            Adjust(motion) => ember_copy::adjust(&mut *self.active().term.lock(), motion),
+            Navigate(forward) => {
+                if self.overlay == Overlay::Find {
+                    self.find(true, forward, false)
+                }
+            }
+            EndSearch => {
+                if self.overlay == Overlay::Find {
+                    self.overlay = Overlay::None;
+                    self.search_at = None
+                }
+            }
+            Tab(n) => self.switch(n.min(self.tabs.len()) - 1),
+            MoveTab(n) => self.offset_tab(n),
+            ResizeSplit(axis, px) => self.resize_split(axis, px),
+            FocusSplit(x, y) => self.focus_split(x, y, false),
+            Write(target, after) => {
+                if let Err(e) = self.export(target, after) {
+                    self.alert(e.to_string())
+                }
+            }
             Lines(n) => self.active().term.lock().scroll_display(Scroll::Delta(n)),
             Pages(n) => {
                 let mut t = self.active().term.lock();
@@ -133,7 +333,10 @@ pub(crate) fn validate_bindings(s: &Settings) -> Result<()> {
                     && key == &key.to_ascii_lowercase()
                     && (actions().any(|label| label.eq_ignore_ascii_case(value))
                         || Parameter::parse(value).is_some()
-                        || matches!(value.as_str(), "ignore" | "unbound" | "leave" | "leave_all")
+                        || matches!(
+                            value.as_str(),
+                            "ignore" | "unbound" | "end_key_sequence" | "leave" | "leave_all"
+                        )
                         || value
                             .strip_prefix("table:")
                             .or_else(|| value.strip_prefix("once:"))
@@ -203,14 +406,6 @@ impl State {
         if s.bindings.is_empty() && !self.active() {
             return None;
         }
-        if self.active() && *key == Key::Named(N::Escape) {
-            if !self.prefix.is_empty() {
-                self.cancel_prefix()
-            } else {
-                self.stack.pop();
-            }
-            return Some("ignore".into());
-        }
         let mut chord = self.prefix.clone();
         for (pressed, tag) in [
             (mods.control_key(), "ctrl+"),
@@ -241,6 +436,14 @@ impl State {
             if map.contains_key(&alternative) || has_prefix(map, &format!("{alternative} ")) {
                 chord = alternative;
             }
+        }
+        if self.active() && *key == Key::Named(N::Escape) && !map.contains_key(&chord) {
+            if !self.prefix.is_empty() {
+                self.cancel_prefix()
+            } else {
+                self.stack.pop();
+            }
+            return Some("ignore".into());
         }
         let active = self.active();
         let fallback = self.stack.is_empty() && !self.prefix.is_empty();
@@ -334,6 +537,9 @@ impl Ui {
                 }
                 self.shortcuts.buffered.extend(bytes);
             }
+        } else if result.as_deref() == Some("end_key_sequence") {
+            self.flush_sequence();
+            return Some("ignore".into());
         } else if result.as_deref() == Some("unbound") {
             self.flush_sequence()
         } else if !self.shortcuts.buffered.is_empty() {
@@ -465,6 +671,36 @@ mod extended {
         assert_eq!(state.stack.len(), MAX_DEPTH - 1);
         key(&mut state, "d");
         assert!(!state.active())
+    }
+    #[test]
+    fn extended_actions() {
+        for value in [
+            "navigate_search:next",
+            "jump_to_prompt:-3",
+            "new_split:auto",
+            "move_tab:3",
+            "copy_to_clipboard:vt",
+            "write_selection_file:paste",
+            "clear_screen",
+            "increase_font_size:1.5",
+            "resize_split:up,20",
+            "adjust_selection:beginning_of_line",
+            "goto_window:previous",
+            "goto_split:down",
+        ] {
+            assert!(Parameter::parse(value).is_some(), "{value}")
+        }
+        for value in [
+            "navigate_search:down",
+            "jump_to_prompt:0",
+            "resize_split:up,-3",
+            "write_screen_file:run",
+            "adjust_selection:home123",
+            "copy_to_clipboard:script",
+            "decrease_font_size:NaN",
+        ] {
+            assert!(Parameter::parse(value).is_none(), "{value}")
+        }
     }
     #[test]
     fn parameter_bounds() {

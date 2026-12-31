@@ -1,12 +1,12 @@
-# Linux compatibility report · Ember 0.7.0
+# Linux compatibility report · Ember 0.8.0
 
 This release was tested on Fedora 45 KDE, x86-64, one hardware GPU with RADV, and Mesa lavapipe and SwiftShader software drivers on both display backends. The reference is Ghostty 1.4.0 for Linux. The [Ghostty feature overview](https://ghostty.org/docs/features), [key action reference](https://ghostty.org/docs/config/keybind/reference) and [shell integration guide](https://ghostty.org/docs/features/shell-integration) informed this checklist. The comparison covers practical workflows and selected protocol behaviors. It is not a full conformance test.
 
 | Area | Available in Ember | Known gaps and verification limits |
 |---|---|---|
 | Desktop | Native Wayland, X11, Vulkan, DPI scaling, fullscreen, horizontal and vertical tabs, auto-hide, hover focus, program icons, windows, four split directions, resizing, window controls, live pane or tab moves, merging, terminal inspector and search | Window commands are instance-local. Wayland focus requests depend on compositor policy. |
-| Shells | Installed shell discovery, local directory inheritance, profiles, OSC 133 prompt navigation, optional automatic Bash and Zsh hooks, output selection | Shells launched with arguments need manual hooks. No SSH terminfo installation. Prompt marks track vertical scrolling. Column reflow can shift their line numbers. |
-| Keyboard | Kitty keyboard events, clipboard, primary selection, Vi selection, action palette, physical keys, prefix replay, nested sticky and one-shot key tables, parameterized bindings, read-only panes and close protection | A desktop shortcut can invoke the panel. No built-in global shortcut registration. Modal tables can consume unmatched keys. User bindings and Kitty release events have only limited layout coverage. |
+| Shells | Installed shell discovery, local directory inheritance, profiles, OSC 133 prompt navigation, optional automatic Bash and Zsh hooks, output selection, prompt styling and command completion alerts | Shells launched with arguments need manual hooks. No SSH terminfo installation. Prompt marks follow primary grid reflow. Applications can emit misleading markers. |
+| Keyboard | Kitty keyboard events, plain, mixed, HTML and VT clipboard formats, primary selection, Vi selection, action palette, physical keys, prefix replay, nested sticky and one-shot key tables, parameterized bindings, read-only panes and close protection | A desktop shortcut can invoke the panel. No built-in global shortcut registration. Modal tables can consume unmatched keys. User bindings and Kitty release events have only limited layout coverage. |
 | Appearance | Searchable presets, custom colors, OpenType tags, operator ligatures, opacity, per-pane wallpaper, blink and glide, font and spacing controls, mode 2031 reports, light and dark presets via the XDG Settings portal | Window chrome stays dark. Compositor blur can be requested but the effect was unavailable for verification on this desktop. Background files support PNG and JPEG. |
 | Text | Grapheme mode 2027, presentation selectors, COLRv1 emoji, CJK and Hangul, selected complex scripts shaped in short runs | No full paragraph bidi. Some cursor, style and selection boundaries interrupt shaping. Font fallback, unusual clusters and complex gradients need broader testing. |
 | Accessibility | AT-SPI terminal text and caret, linear selection, tab and pane focus, Settings actions, prompt labels | Tested with an automated AT-SPI client. Orca and braille workflows, editable text actions and image descriptions remain open. |
@@ -17,24 +17,9 @@ This release was tested on Fedora 45 KDE, x86-64, one hardware GPU with RADV, an
 
 ## Action comparison
 
-The reference executable listed 88 names with `ghostty +list-actions`. Ember lists 80 with `ember --list-actions`. The two interfaces group arguments, settings and commands differently. These counts do not measure feature parity. Examples from the [Ghostty action reference](https://ghostty.org/docs/config/keybind/reference) and the installed build follow.
+The [full comparison](docs/actions.md) includes all 88 names reported by Ghostty 1.4.0. There are 69 mapped operations, 11 partial matches, seven platform-specific entries and one intentionally omitted developer crash trigger. Ember lists 92 palette commands. Neither list measures feature parity. The [automated check](tools/action-check.py) compares the reference inventory and validates 80 example bindings. It cannot establish identical behavior.
 
-| Reference action | Ember equivalent or limitation |
-|---|---|
-| `new_split`, `goto_split`, `resize_split`, `equalize_splits` | Four directions, Ctrl Alt arrows for focus, palette and bindings for resizing, equalize, zoom and swap |
-| `activate_key_table`, `activate_key_table_once` | `table:name` and `once:name`. Esc cancels a prefix or pops one table. Use `leave_all` to return to the main table. |
-| `copy_url_to_clipboard`, `write_selection_file`, `scroll_to_selection` | Copy link under pointer, Export selection, Scroll to selection |
-| `toggle_background_opacity`, `toggle_window_decorations` | Both in the palette. Compositor support varies. |
-| `toggle_tab_overview`, `prompt_tab_title` | Ctrl Shift G for paginated live thumbnails with search. Ctrl Shift B for a list. Ctrl Shift R to rename. |
-| `move_tab_to_new_window`, `goto_window`, `close_all_windows` | Ctrl Shift M, Switch window and Close all windows. The last action always asks for confirmation. |
-| `prompt_surface_title`, `prompt_window_title`, `set_tab_title` | Rename pane, Rename window and the set_tab_title binding. Custom names are saved with the layout. |
-| `csi`, `esc`, `text`, `set_font_size`, `scroll_page_fractional` | Argument-based commands under [bindings](GUIDE.md#configuration). Syntax and ranges differ. |
-| `cursor_key`, `open_config` | Mode-aware cursor sequences and Open configuration file via xdg-open |
-| `inspector` | Ctrl Shift I shows terminal state, cell data and graphics memory. No VT event trace or key event capture. |
-| `toggle_quick_terminal` | Ctrl Shift F12 or `--quick-terminal`. Requires layer shell v4+ on Wayland. X11 placement depends on the window manager. |
-| `show_gtk_inspector`, `show_on_screen_keyboard` | Ember uses winit. There is no GTK inspector or dedicated action to request an on-screen keyboard. |
-
-The [action reference](https://ghostty.org/docs/config/keybind/reference) describes platform restrictions. This Linux comparison excludes macOS-only actions including float on top, secure input, visibility, undo, redo and updates. A list of names alone includes functionality for other platforms.
+The biggest differences in these actions involve clipboard formats, file lifetimes, title choice and the terminal inspector. The inspector records up to 256 control records with limited parameters and no raw key capture. The keyboard request was checked with a private KWin service double. Actual on-screen keyboard behavior on KDE and GNOME remains unverified.
 
 Ember offers the four [image fits](https://ghostty.org/docs/config/reference#background-image) with nine positions and optional repeat. A zero timeout selects indefinite [key sequence](https://ghostty.org/docs/config/keybind/sequence) waiting. The default here is two seconds. Ember has its own TOML format. For graphics behavior see the [DEC pocket guide](https://vt100.net/dec/ek-vt3xx-hr-002.pdf#page=105) and [xterm control sequences](https://invisible-island.net/xterm/ctlseqs/ctlseqs.html).
 
@@ -54,6 +39,9 @@ Ember offers the four [image fits](https://ghostty.org/docs/config/reference#bac
 Run these commands from a release build on a Linux desktop. The driver check starts fresh windows and validates 153 Unicode replies and a set of device, Sixel and Kitty protocol exchanges. Pass `--icd /absolute/path/to/driver.json` to choose a trusted local Vulkan driver for the test process. The two isolated tests require xvfb-run. The accessibility check also needs AT-SPI, PyGObject, gdbus and dbus-run-session. The animation check requires Pillow with XCB capture.
 
 ```sh
+python3 tools/action-check.py --ghostty ghostty --ember target/release/ember
+python3 -IB tools/clipboard-check.py target/release/ember
+python3 -IB tools/clipboard-check.py target/release/ember "$HOME/.local/bin/zsh"
 python3 tools/driver-check.py target/release/ember --backend wayland
 python3 tools/driver-check.py target/release/ember --backend x11
 python3 tools/accessibility-check.py target/release/ember
@@ -61,6 +49,6 @@ python3 tools/animation-check.py target/release/ember
 target/release/ember --no-config -e python3 -I "$PWD/tools/animation-stress.py" "$PWD/animation-run.log"
 ```
 
-The stress test needs a fresh log path. Columns give the cycle number, resident memory in KiB after deletion and the open descriptor count. A successful run ends with `ok`.
+The clipboard checks need Xvfb, xprop, PyGObject, GTK 3 and dbus-run-session. Supply the actual path to a shell when testing its command markers. The stress test needs a fresh log path. Columns give the cycle number, resident memory in KiB after deletion and the open descriptor count. A successful run ends with `ok`.
 
 See [build and controls](GUIDE.md), [performance measurements](BENCHMARKS.md), [device checks](tools/device-check.py), [image stress](tools/image-stress.py), [geometry checks](tools/geometry-check.py), [the window test](tools/window-check.py), [the desktop theme test](tools/portal-check.py), [the quick terminal test](tools/quick-check.py), [the notification test](tools/notification-check.py) and [the visual demo](graphics-demo.py). The feature list and bounded checks support evaluation. They do not establish production readiness or complete Ghostty equivalence.

@@ -149,6 +149,7 @@ impl App {
                         && !matches!(
                             ui.overlay,
                             Overlay::Confirm
+                                | Overlay::ConfirmTabs(..)
                                 | Overlay::ConfirmAll
                                 | Overlay::ConfirmLocked(..)
                                 | Overlay::ConfirmPaste
@@ -234,6 +235,9 @@ impl App {
                 p.send(f(p.size).as_bytes());
             }
             Event::Bell => p.bell = true,
+            Event::CommandFinished(duration, status) => {
+                completion::finish(&self.settings, p, false, *duration, *status);
+            }
             Event::Notification(title, body) if self.settings.desktop_notifications => {
                 ember_desktop::notify::send(title, body);
                 p.bell = true;

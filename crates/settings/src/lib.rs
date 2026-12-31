@@ -1,7 +1,7 @@
 #![forbid(unsafe_code)]
 //! In-window settings editor. Only an explicit save commits the draft.
 mod access;
-use ember_config::{ANCHORS, FITS, Settings};
+use ember_config::{ANCHORS, CopyFormat, FITS, Settings};
 use ember_gpu::Renderer;
 use ember_layout::Rect;
 use ember_theme::Theme;
@@ -70,6 +70,11 @@ const NAMES: [&[&str]; 6] = [
         "Desktop alerts",
         "Trust OSC 7",
         "Grapheme width",
+        "Prompt cursor",
+        "Folder title",
+        "Command alerts",
+        "Alert action",
+        "Alert delay",
     ],
     &[
         "Vertical tabs",
@@ -100,6 +105,7 @@ const NAMES: [&[&str]; 6] = [
         "Split directory",
         "Clear on typing",
         "Clear on copy",
+        "Copy format",
     ],
 ];
 const HINTS: [&[&str]; 6] = [
@@ -137,6 +143,11 @@ const HINTS: [&[&str]; 6] = [
         "Allow programs to send desktop notifications.",
         "Let programs set the directory for new panes.",
         "New panes only. Legacy counts emoji separately.",
+        "Use a beam cursor while editing shell commands.",
+        "Show the folder name when the prompt returns.",
+        "Requires a shell that sends OSC 133 markers.",
+        "Bell marks a tab. Notify sends a desktop alert.",
+        "Minimum command duration before alerting.",
     ],
     &[
         "Show tabs in a sidebar on the left.",
@@ -167,6 +178,7 @@ const HINTS: [&[&str]; 6] = [
         "Start splits in the current folder.",
         "Clear selection on typing, paste and IME.",
         "Clear selection after Ctrl Shift C.",
+        "Mixed offers plain text and formatted HTML.",
     ],
 ];
 
@@ -416,6 +428,11 @@ impl Editor {
             (2, 7) => toggle(s.desktop_notifications),
             (2, 8) => toggle(s.trust_osc7),
             (2, 9) => s.grapheme_width_method.clone(),
+            (2, 10) => toggle(s.shell_prompt_cursor),
+            (2, 11) => toggle(s.shell_prompt_title),
+            (2, 12) => s.notify_on_command_finish.clone(),
+            (2, 13) => s.notify_on_command_finish_action.clone(),
+            (2, 14) => format!("{} ms", s.notify_on_command_finish_after_ms),
             (3, 0) => toggle(s.vertical_tabs),
             (3, 1) => toggle(s.restore_session),
             (3, 2) => toggle(s.inline_images),
@@ -450,6 +467,7 @@ impl Editor {
             (5, 7) => toggle(s.split_inherit_directory),
             (5, 8) => toggle(s.selection_clear_on_typing),
             (5, 9) => toggle(s.selection_clear_on_copy),
+            (5, 10) => s.copy_format.name().into(),
             _ => String::new(),
         }
     }
@@ -569,6 +587,29 @@ impl Editor {
             (2, 6) => s.shell_integration = !s.shell_integration,
             (2, 7) => s.desktop_notifications = !s.desktop_notifications,
             (2, 8) => s.trust_osc7 = !s.trust_osc7,
+            (2, 10) => s.shell_prompt_cursor = !s.shell_prompt_cursor,
+            (2, 11) => s.shell_prompt_title = !s.shell_prompt_title,
+            (2, 12) | (2, 13) => {
+                let (names, item) = if self.row == 12 {
+                    (
+                        ["never", "unfocused", "always"],
+                        &mut s.notify_on_command_finish,
+                    )
+                } else {
+                    (
+                        ["bell", "notify", "both"],
+                        &mut s.notify_on_command_finish_action,
+                    )
+                };
+                let i = names.iter().position(|v| *v == item).unwrap_or_default();
+                *item = names[cycle(i, delta, 3)].into()
+            }
+            (2, 14) => {
+                s.notify_on_command_finish_after_ms = s
+                    .notify_on_command_finish_after_ms
+                    .saturating_add_signed(delta * 1000)
+                    .min(86_400_000)
+            }
             (2, 9) => {
                 s.grapheme_width_method = if s.grapheme_width_method == "unicode" {
                     "legacy"
@@ -654,6 +695,14 @@ impl Editor {
             (5, 7) => s.split_inherit_directory = !s.split_inherit_directory,
             (5, 8) => s.selection_clear_on_typing = !s.selection_clear_on_typing,
             (5, 9) => s.selection_clear_on_copy = !s.selection_clear_on_copy,
+            (5, 10) => {
+                let formats = CopyFormat::ALL;
+                let i = formats
+                    .iter()
+                    .position(|v| *v == s.copy_format)
+                    .unwrap_or_default();
+                s.copy_format = formats[cycle(i, delta, formats.len())]
+            }
             _ => {}
         }
     }
@@ -1134,7 +1183,7 @@ impl Editor {
                 r.text(split + cw, ty, &value, GOLD, tail - cw, false);
             } else if matches!(
                 (self.page, i),
-                (5, 3..=9) | (4, 3) | (0, 6 | 8) | (2, 3..=8) | (3, 0..=3 | 6 | 7)
+                (5, 3..=9) | (4, 3) | (0, 6 | 8) | (2, 3..=8 | 10 | 11) | (3, 0..=3 | 6 | 7)
             ) {
                 let on = value == "On";
                 let x = tail - 8 * cw;
