@@ -72,8 +72,14 @@ if __name__=='__main__':
     if '--virtual' in sys.argv:
         virtual(out)
         sys.exit()
-    out.write(b'\x1b[2J\x1b[H\x1b]2;Graphics\x07\x1b[2;3H\x1b[1;36member\x1b[0;33m \xe2\x9d\xaf \x1b[0mpython3 graphics-demo.py')
-    out.write(b'\x1b[4;3H\x1b[1mKitty   \x1b[0;90mPNG  /  352 x 192\x1b[4;43H\x1b[0;1mSixel   \x1b[0;90m16 colors  /  352 x 192\x1b[0m')
-    out.write(b'\x1b[6;3H'+b''.join(kitty())+b'\x1b[6;43H'+b''.join(sixel()))
-    out.write(b'\x1b[17;3H\x1b[1;36member\x1b[0;33m \xe2\x9d\xaf \x1b[0m')
+    left = max(1, (cols-76)//2+1)
+    top = max(1, (rows-17)//2+1)
+    def at(y, x=0):
+        return f'\x1b[{top+y};{left+x}H'.encode()
+    out.write(b'\x1b[2J\x1b[H\x1b]2;Graphics\x07')
+    out.write(at(0)+b'\x1b[1;36mEmber\x1b[0m    Inline graphics   \x1b[90m/   352 x 192 px\x1b[0m')
+    out.write(at(2)+b'\x1b[1mKitty   \x1b[0;90mPNG  /  direct transfer\x1b[0m')
+    out.write(at(2,40)+b'\x1b[1mSixel   \x1b[0;90m16 colors\x1b[0m')
+    out.write(at(4)+b''.join(kitty())+at(4,40)+b''.join(sixel()))
+    out.write(at(15)+b"\r")
     out.flush()

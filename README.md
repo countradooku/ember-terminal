@@ -1,0 +1,115 @@
+<p align="center">
+  <img src="docs/images/ember.svg" width="100%" alt="Ember — a Linux terminal built with Rust and Vulkan">
+</p>
+
+<p align="center"><strong>A GPU-accelerated terminal for Wayland and X11.</strong><br>
+Split your workspace, preview images in the shell, and reopen your layout tomorrow.</p>
+
+<p align="center">
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#gallery">Gallery</a> ·
+  <a href="GUIDE.md">User guide</a> ·
+  <a href="config.example.toml">Configuration</a> ·
+  <a href="BENCHMARKS.md">Benchmarks</a> ·
+  <a href="COMPATIBILITY.md">Compatibility</a>
+</p>
+
+![A recording of Ember showing Kitty and Sixel graphics, navigating live tabs, running a report beside Rust source and previewing Catppuccin Mocha](docs/images/tour.gif)
+
+<p align="center"><sub>12.6-second recording of Ember 0.6.0 · <a href="docs/images/graphics.png">Still image</a> · <a href="graphics-demo.py">Run the graphics demo</a></sub></p>
+
+## Quick start
+
+Build on Linux with a recent stable Rust toolchain, Cargo, a C compiler and a linker. To open a window you’ll need a Vulkan driver and loader, Wayland or X11, libxkbcommon and a monospace font. Ember prefers Hack.
+
+```sh
+git clone https://github.com/countradooku/ember-terminal.git
+cd ember-terminal
+cargo build --release --locked
+./target/release/ember
+```
+
+Open **Settings** with <kbd>Ctrl</kbd> + <kbd>,</kbd>. Type `mocha` on the Theme row to preview a palette. Under **Terminal**, choose a shell. Under **Workspace**, try vertical tabs and enable session restore. Click **Save** to keep your changes.
+
+<details>
+<summary><strong>Install for your account or test a separate configuration</strong></summary>
+
+After building, install the executable, launcher, icon and documentation with the following command. This can overwrite a previous installation under the same prefix.
+
+```sh
+make install PREFIX="$HOME/.local"
+```
+
+Make sure `$HOME/.local/bin` is on your desktop session’s PATH. To try the example without installing Ember, run these from the repository root.
+
+```sh
+./target/release/ember --config config.example.toml --check-config
+./target/release/ember --config config.example.toml --grid 120x36
+./target/release/ember --list-shells
+```
+
+The normal configuration lives in `$XDG_CONFIG_HOME/ember/config.toml`, usually `~/.config/ember/config.toml`. Settings saves to the selected file. Use a copy of the example if you plan to edit it.
+
+</details>
+
+## Gallery
+
+| [Find a running tab](docs/images/overview.png) | [Preview a theme](docs/images/mocha.png) |
+|:---:|:---:|
+| [![Live thumbnail overview with a filter and four tabs](docs/images/overview.png)](docs/images/overview.png) | [![Appearance editor with a live Catppuccin Mocha sample](docs/images/mocha.png)](docs/images/mocha.png) |
+| **[Inspect a pane](docs/images/inspector.png)** | **[Set a background](docs/images/wallpaper.png)** |
+| [![Terminal inspector with cell colors and graphics usage](docs/images/inspector.png)](docs/images/inspector.png) | [![A dim landscape behind a shell listing Ember crates](docs/images/wallpaper.png)](docs/images/wallpaper.png) |
+
+### Work across panes and windows
+
+- **Find your place.** Use horizontal or vertical tabs, foreground program icons, live thumbnails and search. Hide the tab bar when only one tab is open.
+- **Move a running shell.** Split in four directions, drag a divider, zoom a pane or move it to a new window. The process and its scrollback travel with it.
+- **Reopen a project.** Save a single window or a group of windows. [Session restoration](GUIDE.md#sessions) remembers directories, labels, splits and zoom. Each pane opens a fresh shell. Commands and terminal history stay out of the snapshot.
+- **Keep a shell nearby.** Bind `ember --quick-terminal` to a desktop shortcut. The [quick terminal](GUIDE.md#quick-terminal) keeps processes alive while hidden. Wayland requires layer shell v4 or newer for this feature.
+
+### See images in your shell
+
+Kitty graphics lets a program send a picture once and display it again by ID. Sixel draws an image in strips six pixels high. Ember renders both through Vulkan. Try these from the repo in a fresh pane at least 84 columns wide and 24 rows tall. Each demo clears the visible screen.
+
+```sh
+python3 graphics-demo.py
+python3 graphics-demo.py --virtual
+```
+
+The second demo puts live text inside an image using [Unicode placeholders](GUIDE.md#graphics). Direct transfers work without giving terminal output access to local image files.
+
+## Keyboard shortcuts
+
+| Action | Shortcut |
+|---|---|
+| Open the command palette | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>P</kbd> |
+| Open settings | <kbd>Ctrl</kbd> + <kbd>,</kbd> |
+| New tab or window | Ctrl Shift T / N |
+| Split right or below | Ctrl Shift D / E |
+| Focus a neighboring pane | Ctrl Alt + arrow |
+| Zoom the active pane | Ctrl Shift Z |
+| Search history | Ctrl Shift F |
+| Show live tabs | Ctrl Shift G |
+| Save or restore a window’s tabs | Ctrl Shift S / Y |
+
+[All controls](GUIDE.md#controls) · [Key sequences and tables](GUIDE.md#configuration) · [Shell integration](GUIDE.md#shell-integration) · [Example settings](config.example.toml)
+
+## Performance
+
+Ember batches printable runs, coalesces PTY notifications and shares a Vulkan device between windows. Its [SIMD scanner](crates/scan/src/lib.rs) uses SSE2, AVX2, AVX-512BW and VL paths on supported x86-64 CPUs, and NEON on AArch64. A portable parser is available with `--no-default-features`.
+
+**Measured PTY throughput** on a Ryzen 9 7950X and Radeon RX 7900 XTX running Fedora 45 KDE Wayland. Each row pools 14 timed samples per terminal in a 120 × 36 grid. Higher is faster.
+
+| Input | Ember 0.6.0 | Ghostty 1.4.0 | Difference |
+|---|---:|---:|---:|
+| ASCII | 158.68 MiB/s | 140.12 MiB/s | +13.2% |
+| ANSI colors | 127.76 MiB/s | 105.77 MiB/s | +20.8% |
+| Mixed Unicode | 159.20 MiB/s | 142.88 MiB/s | +11.4% |
+
+The timer stops when the terminal answers a cursor query. A frame can reach the display later. Interactive latency, frame pacing and other hardware need separate testing. [Methodology and raw results](BENCHMARKS.md) · [Benchmark script](bench.py)
+
+## Project status
+
+**0.6.0 is a testing release.** The workspace passed 62 release tests with the default features and 62 with the portable parser. Native Wayland and X11 were tested on one Linux desktop. Complex text shaping, accessibility, Kitty animation and broader driver coverage remain open. See the [Linux compatibility report](COMPATIBILITY.md) for differences from Ghostty and the limits of the memory checks.
+
+Developers can start with the [workspace map and test commands](GUIDE.md#development). Original Ember code uses the [MIT license](LICENSE). The project adapts parts of Alacritty, VTE and winit. See [origins and licenses](GUIDE.md#origins-and-licenses), [theme credits](THEMES.txt) and [third-party notices](THIRD-PARTY.txt).

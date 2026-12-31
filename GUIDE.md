@@ -1,0 +1,257 @@
+# Ember 0.6.0 · User guide
+
+A Linux terminal for Wayland and X11. Ember uses Rust, a Vulkan-only wgpu backend, Linux pseudo-terminals, and an adapted Alacritty terminal engine. Each split has its own process and scrollback. Press **Ctrl+,** for settings and **Ctrl Shift P** to discover commands.
+
+![Ember with four live programs and vertical tabs](docs/images/vertical-tabs.png)
+
+## Run
+
+Ember was tested on Fedora 45 for x86-64 Linux. You need a graphical desktop, a Vulkan loader and compatible driver, libxkbcommon, desktop fonts, and Wayland or X11 libraries. Hack is the preferred font. Other system monospace fonts work too. Link opening uses xdg-open. Rebuild from source if your system has an older glibc.
+
+From this directory with a recent stable Rust toolchain, Cargo, a C compiler and linker installed, run
+
+```sh
+cargo build --release --locked
+./target/release/ember
+./target/release/ember --grid 120x36 -d /tmp -e /bin/bash -l
+./target/release/ember --config config.example.toml
+```
+
+The optional Makefile installs an executable, [desktop launcher](packaging/ember.desktop), icon and notices. After building, `make install PREFIX="$HOME/.local"` installs for your account if you choose to do so. The launcher expects `ember` in the desktop session's PATH. The install step can overwrite an existing Ember installation. Use `DESTDIR` to stage a package.
+
+Use `--title "Build"` for a fixed initial window title and `--class ember-build` for the Wayland app ID or X11 class. Use `--hold` or `--wait-after-command` to leave the first pane open when its command exits. Enter dismisses it. For example, `ember --hold --working-directory=/tmp -e ls -l`. Exit status is shown when available. Put all terminal options before `-e`.
+
+Ember uses the default shell unless given a command. An explicit command applies only to the initial pane. Exiting the shell closes its pane. An empty tab closes automatically. The application exits when its last window closes. The terminal advertises xterm-256color and truecolor. New tabs and splits try to inherit the active shell's local working directory through /proc.
+
+In a Wayland session the same binary runs natively. To verify it with X11 unavailable, try `env -u DISPLAY ./target/release/ember`. This also removes DISPLAY from child programs. For normal use, leave both variables intact.
+
+## Settings
+
+Open **Settings** with **Ctrl+,**, the gear at the top right or the command palette. Click a control or use Tab to switch sections, Up and Down to select a row and Left and Right to adjust it. The sample updates while you edit. **Save** or **Ctrl+S** applies the changes to this instance’s windows and writes the configuration atomically. **Cancel** or **Esc** discards the draft. Esc first clears a theme filter or unfinished color input. **Defaults** resets the draft and keeps custom profiles.
+
+- **Appearance** offers 825 palette entries, installed monospace fonts, font size, line height, padding, cursor shape and blinking. Type a name on the Theme row, for example `mocha`. Left and Right cycle matches. Enter clears the filter. Selecting a theme replaces custom palette colors. Enable Ligatures to shape short programming operators together. Cursor glide defaults to 90 ms and animates the visible cursor when you type, press Enter or navigate. Adjust the duration to replay it in the preview. Choose Off for immediate jumps.
+- **Colors** lets you type six hex digits for the background, foreground, accent and selection. Click any ANSI swatch to edit it. Selecting a preset replaces custom colors. Opacity adjusts the default background in 5% steps. Text, tab controls and explicit cell colors stay opaque. Transparency needs compositor support and a Vulkan surface that offers premultiplied alpha.
+- **Terminal** sets the default shell for future tabs and panes, history, wheel speed, copy on selection, OSC 52 writes, confirmation when closing a window with multiple sessions and optional shell integration. Current processes keep running. Reducing the history limit can discard older rows on Save.
+- **Workspace** includes vertical tabs, automatic session restore, inline images and program icons. The sidebar moves back to the top in narrow windows. Icons are drawn by Ember. They follow the foreground process group of the active pane in each tab using Linux /proc. No additional icon fonts are needed. Short jobs may finish between checks. A command running in the shell’s own process group can retain the shell icon. Under a multiplexer or SSH the local client can remain the foreground program.
+- **Background** lets you drop a PNG or JPEG onto Settings, or paste its absolute path with Ctrl+V. Try Cover at 25% for a subtle image. Choose from four fits, nine anchors, tiling and an image intensity relative to the window opacity. Values above 100% can make the picture more opaque in translucent windows. Delete removes it. To generate the [sample landscape](docs/images/wallpaper.png), run `python3 graphics-demo.py --png landscape.png` in a writable directory and drop the file onto Settings. Reload with Ctrl Shift L after changing an image on disk.
+- **Behavior** controls which side of a closing tab receives focus, where a new tab appears, and whether the bar stays visible, appears only with multiple tabs, or stays hidden. Ctrl Shift G works in all three modes. Choose whether panes focus on hover, new windows inherit zoom, windows, tabs or splits inherit directories, and copying or typing clears a selection. See the [control panel](docs/images/behavior.png).
+
+To follow the desktop, set **Colors → Light theme** and **Dark theme** independently. Type to filter and use the arrows to preview matches. Delete resets an override. The [light](docs/images/system-light.png) and [dark](docs/images/system-dark.png) previews leave the base palette intact. With an override enabled, Ember watches the [XDG Settings portal](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.Settings.html). Unknown or unavailable preferences and empty overrides use the base palette. A window with an open settings draft defers changes saved in another window until you leave the editor.
+
+[Background settings](docs/images/bgsettings.png)
+
+![Appearance settings with live preview](docs/images/settings.png)
+
+[Horizontal tabs](docs/images/horizontal-tabs.png) · [Kitty and Sixel](docs/images/graphics.png) · [Split panes](docs/images/preview.png) · [Resize mode](docs/images/resize.png) · [Workspace controls](docs/images/workspace.png) · [Shell picker](docs/images/shells.png) · [Linux compatibility notes](COMPATIBILITY.md)
+
+## Controls
+
+| Action | Keys or gesture |
+|---|---|
+| Settings | Ctrl+, |
+| Command palette | Ctrl Shift P or the menu at the top right |
+| Save session or restore saved tabs | Ctrl Shift S or Ctrl Shift Y |
+| Search open tabs | Ctrl Shift B |
+| Live tab overview | Ctrl Shift G |
+| Toggle quick terminal | Ctrl Shift F12 |
+| Reload configuration | Ctrl Shift L |
+| Earlier or later shell prompt | Ctrl Shift Up / Down with OSC 133 |
+| Select command output | Ctrl triple-click inside output with OSC 133 C and D |
+| New tab or window | Ctrl Shift T or Ctrl Shift N |
+| Move current tab to a new window | Ctrl Shift M |
+| Toggle terminal inspector | Ctrl Shift I |
+| Shell profiles | Ctrl Shift O or right-click + |
+| Next or previous tab | Ctrl Tab or Ctrl Shift Tab, or scroll over the bar |
+| Jump to a tab | Alt 1 through Alt 9 |
+| Rename | Ctrl Shift R or right-click the tab |
+| Reorder | Drag a tab or press Ctrl Shift PageUp / PageDown |
+| Close pane or whole tab | Ctrl Shift W or Ctrl Shift Q |
+| Split right or below | Ctrl Shift D or Ctrl Shift E |
+| Split left or above | Choose Split left or Split above in the palette |
+| Move a divider with keys | Choose Resize split and a direction in the palette, or use a key table |
+| Focus a pane | Click it, Ctrl Shift ] to cycle, or Ctrl Alt and an arrow |
+| Swap neighboring panes | Ctrl Alt Shift and an arrow |
+| Resize or zoom a pane | Drag its divider or press Ctrl Shift Z |
+| Copy or paste | Ctrl Shift C or Ctrl Shift V |
+| Select | Drag, Alt-drag for a rectangle, double-click a word, triple-click a line |
+| Primary selection | Select with the mouse, middle-click to paste |
+| Scroll back | Wheel, Shift PageUp / PageDown, Shift Home / End |
+| Search history | Ctrl Shift F, type a regex, Enter for older, Shift Enter for newer, Esc to exit |
+| Keyboard selection | Ctrl Shift Space, then h j k l or arrows, w b e for words, g / G for top / bottom, v or V to select, y to copy, Esc to exit |
+| Select all or clear history | Ctrl Shift A or Ctrl Shift K |
+| Open web link | Ctrl-click a visible HTTP(S) URL or OSC 8 link |
+| Font size | Ctrl + / - / 0 or Ctrl-wheel |
+| Fullscreen | F11 or use the palette |
+
+Hold Shift to select or scroll locally while an application captures the mouse. Dragging a file into a shell inserts a quoted local path. Apps can request focus events, bracketed paste, synchronized updates, mouse reports and Kitty keyboard events. Search limits its initial scan to 1,000 lines while typing and searches deeper after a short pause.
+
+The command palette includes window size reset, maximize, decorations, background opacity, mouse reporting, Last tab, Copy link under pointer, Scroll to selection, Equalize splits, Search selection, Toggle read-only pane, Copy working directory, Copy tab title, Select last command output, Reset terminal and text exports for the selection, visible screen and scrollback. A window manager may ignore some window requests. The temporary opacity toggle switches between your saved setting and opaque, or 85% if your saved setting is already opaque. Exports are created with mode 0600 under the state directory and may contain private terminal text. Read-only mode blocks user input in that pane. The running process continues.
+
+## Tab overview
+
+Press **Ctrl Shift G** to see [live thumbnails](docs/images/overview.png) of the tabs in this window. Filter by title, program, pane label or tab number. Use the arrows or Tab to select a preview and Enter to open it. Page Up, Page Down or the wheel switches pages. Click to open, middle-click to close or right-click to rename. Esc returns to your current tab.
+
+Ember draws up to six previews per page with the same Vulkan renderer as the main window. Opening the overview leaves application grids unchanged. An inactive pane can show a clipped view after the main window is resized.
+
+## Quick terminal
+
+Press **Ctrl Shift F12** in Ember or use **Toggle Quick Terminal** from the desktop launcher. To invoke it from other apps, assign `ember --quick-terminal` to a custom shortcut in your desktop settings. Use the executable’s absolute path if it is outside PATH. No global shortcut is registered automatically.
+
+```sh
+ember --quick-terminal
+ember --quick-terminal=show
+ember --quick-terminal=hide
+```
+
+**Settings → Workspace** has a [live placement preview](docs/images/qsettings.png). Choose top, bottom, left, right or center. Size is 15–100% of the available depth, or of both dimensions for center. The default opens at the top at 40% and hides on focus loss. Finish any settings or confirmation dialog before hiding. Geometry changes take effect on the next reveal. If you saved settings in another process, use **Ctrl Shift L** in the quick terminal to reload them.
+
+On Wayland this requires [layer shell](https://wayland.app/protocols/wlr-layer-shell-unstable-v1) version 4 or later. Focus and output choice depend on the compositor. On X11 Ember requests a borderless, always-on-top window on the primary display. **Background blur** requests compositor blur when opacity is below 100%. The visible effect depends on desktop support.
+
+A separate process owns the quick terminal for each user, display and application class. A private XDG_RUNTIME_DIR is required. Later launches send only show, hide or toggle. Startup commands and directories apply to a new owner only. Use a distinct `--class` for another independent panel. The quick terminal uses the Workspace size setting instead of `--grid`.
+
+Hiding releases the window and renderer while keeping tabs, split panes, processes, history and image data in memory. Hidden panes cannot access the clipboard. Exit the last shell to end the panel, including while hidden. Automatic session restoration applies to ordinary instances. Save manually while visible to take a layout snapshot.
+
+## Progress, alerts and working directories
+
+Programs can use [OSC 9 progress reports](https://ghostty.org/docs/vt/osc/conemu) to show [progress in tabs and panes](docs/images/progress.png). Stale values expire after 15 seconds. Try this in Bash or Zsh.
+
+```sh
+printf '\033]9;4;1;65\007'
+sleep 2
+printf '\033]9;4;0\007'
+```
+
+Two optional permissions under **Settings → Terminal** default to off. These apply to terminal output, including text from remote hosts.
+
+- **Desktop alerts** allows OSC 9 and OSC 777 messages through the [desktop notification service](https://specifications.freedesktop.org/notification/latest/protocol.html). Ember escapes markup, limits text length and sends at most one alert per second. Alerts have no executable actions.
+- **Trust OSC 7** lets output suggest a local directory for new panes and saved sessions. Only UTF-8 file URLs with an empty host, localhost or the local hostname are accepted. A remote process can print a local-looking URL. Leave this off for untrusted output.
+
+## Live windows and inspector
+
+Press **Ctrl Shift M** to detach a tab with all its splits. **Ctrl Shift P** offers Move pane to new tab, Move pane to new window, Move tab to window, Move pane to window, Switch window, Next window, Previous window and Merge all windows. A moved pane keeps its running process, selection and scrollback. Compare the same process [after detaching](docs/images/detached.png) and [after merging](docs/images/merged.png). Separate launches are independent. A compositor can decline a focus request, particularly on Wayland. Choose **Rename window** or **Rename pane** to set a custom name. A custom tab label takes precedence over the current pane name. Clear a name to restore automatic labeling.
+
+Press **Ctrl Shift I** to inspect the active pane. Hover over text to see its cell position, Unicode code point, attributes and colors. Scroll inside the inspector to see terminal modes. The panel resizes the terminal and needs at least 59 available columns beside any tab sidebar. It reports PTY output bytes and retained decoded image data. GPU memory is excluded.
+
+![Terminal inspector with image placements](docs/images/inspector.png)
+
+## Sessions
+
+Use **Ctrl Shift S** to save this window to `saved.toml`. **Ctrl Shift Y** adds its saved tabs to the current window without replacing open processes. In the command palette, **Save all windows** writes `windows.toml` and **Restore saved windows** opens extra windows alongside the current ones.
+
+Enable **Workspace → Restore session** for a separate automatic snapshot in `last.toml`. The first regular instance owns autosave, guarded by a file lock. It includes windows created with Ctrl Shift N. Layout changes are saved after a short delay and directory changes are checked every ten seconds. Choose **Close all windows** and confirm to save the group before exiting. Closing one of several windows removes it from the next automatic snapshot. Closing the final window saves its layout.
+
+The state directory is `$XDG_STATE_HOME/ember` or `~/.local/state/ember`. The private, unencrypted TOML snapshots record split trees, ratios, zoom, active panes and tabs, custom names and local directories. The current configured default shell starts in each pane. Restoring into an existing window preserves that window’s name. Missing directories fall back to the launch folder. Newly restored windows request the saved logical size, zoom, fullscreen and maximized state. On X11 Ember also requests the saved outer position if it still lies on an available monitor. Wayland placement belongs to the compositor. Use `--grid 120x36` to override restored geometry and zoom. Appending tabs leaves the current window size alone. Process state, commands and scrollback are excluded. `--fresh`, `--hold`, `-e` and `-d` disable automatic restore and autosave for the instance. All configurations using the same state directory share the three snapshot names.
+
+## Graphics
+
+[Kitty graphics](https://sw.kovidgoyal.net/kitty/graphics-protocol/) lets programs send pixel images and reuse them by ID. [Sixel](https://vt100.net/dec/ek-vt3xx-hr-002.pdf#page=107) encodes vertical strips of six pixels with a palette. In a default-size Ember window run `python3 graphics-demo.py` from this folder to compare both. It clears the visible display. For an image viewer, use a direct transfer, for example `kitten icat --transfer-mode=stream picture.png` when available. Choose **Workspace → Inline images** to turn both protocols off.
+
+Direct Kitty uploads support RGB, RGBA, PNG, zlib, chunks, query replies, placement IDs, crops, cell scaling, offsets, stacking and deletion. Ember also handles [Unicode placeholders](https://sw.kovidgoyal.net/kitty/graphics-protocol/#unicode-placeholders), relative placements and selected feature queries. Virtual placements let an app represent parts of a picture as text cells, so they scroll with the surrounding text. Run `python3 graphics-demo.py --virtual` in an 84 × 24 pane to see a text cutout and a child image. With tmux the demo requires passthrough already enabled for the session.
+
+![Ember displaying Unicode image placeholders through tmux](docs/images/tmux.png)
+
+Sixel supports RGB and HLS colors, repeats, transparent or solid backgrounds, raster bounds and non-square pixel ratios. Private mode 80 displays at the upper left and preserves the cursor. Mode 8452 requests cursor placement to the right. Mode 1070 selects private palettes by default. Reset it for a shared palette. Sixel placements own their image data separately from the Kitty ID namespace. Images use a separate Vulkan texture and pane clipping. Files, temporary files and shared memory are deliberately unavailable as image transports. See [coverage and limitations](COMPATIBILITY.md).
+
+## Shell integration
+
+Open **Ctrl Shift O** and type `zsh` for one new tab. To make it the default, open **Ctrl+, → Terminal → Default shell**, choose the executable and press **Save**. Both pickers inspect `$SHELL`, absolute PATH entries, user-local bin directories and `/etc/shells`. Discovering a shell never executes it. Configured profiles can include arguments. The system default uses the inherited shell or account fallback.
+
+If your shell already provides OSC 133 markers, leave Shell integration off. Otherwise, enable it under **Settings → Terminal** for Bash 5.1+ or Zsh. This works for new default shells named `bash` or `zsh` without arguments, including a matching inherited `$SHELL`. Explicit commands, arguments and named profile launches are skipped.
+
+Ember writes private temporary startup wrappers under `$XDG_RUNTIME_DIR` or `/tmp`. Bash uses an alternate rc file that reads the usual interactive .bashrc. Zsh temporarily redirects ZDOTDIR, loads the original .zshenv and .zshrc and restores the directory. Custom startup logic can conflict with wrappers. Ember removes its files when the pane is dropped. A forced shutdown can leave a private directory behind. No user startup file is edited. For manual integration instead, source [shell/ember.zsh](shell/ember.zsh) from Zsh or [shell/ember.bash](shell/ember.bash) from Bash.
+
+## Configuration
+
+Ember reads `$XDG_CONFIG_HOME/ember/config.toml`, falling back to `~/.config/ember/config.toml`. Use `--no-config` for defaults or `--config FILE` for a specific file. See [the example](config.example.toml) for colors, font size in logical pixels, shell, saved commands, cursor and scrollback. Choose **Open configuration file** in the palette to open it with xdg-open. This creates a commented file if missing. Press Ctrl Shift L after external edits. If the file settings have changed since launch, Ember rejects a conflicting save. With `--no-config`, Save still targets the normal path and may report a conflict. Profiles are argument arrays with an executable first. The profile picker shows configured entries before discovered shells. Configured shell commands run at startup, so use a trusted config file.
+
+OSC 52 clipboard reads are disabled. OSC 52 writes require an explicit setting and an active focused session. Wayland clipboard access depends on compositor support for data control or the XWayland fallback. Right-click pastes in the terminal. A paste with line breaks into a program without bracketed paste requires Enter to confirm. Esc cancels it.
+
+The top-level setting `font_features = { zero = 1, ss01 = 1, calt = 0 }` selects OpenType features by four-byte tag. Fonts determine the available substitutions. The Ligatures switch separately controls grouping of short operator runs.
+
+Under `[bindings]` use a lowercase key chord and a command name from `ember --list-actions`. Modifier order is ctrl, alt, shift, super. For example, `"ctrl+shift+u" = "Toggle read-only pane"`. Values `ignore` and `unbound` swallow a key or pass it to the application. See [the example](config.example.toml). The palette shows standard shortcuts.
+
+A binding can also take an argument. For example, `"f6" = "set_font_size:20"` changes the current window and `"f7" = "goto_tab:2"` selects the second tab.
+
+| Binding | Effect |
+|---|---|
+| `cursor_key:left` | Send a cursor key in the active terminal mode. Use left, right, up, down, home or end. To bind by physical position, try `"ctrl+code:keyh" = "cursor_key:left"`. |
+| `text:hello`, `esc:b`, `csi:1~` | Send UTF-8 bytes directly, with an Escape prefix, or with an Escape and left bracket. Trusted bindings can include control characters and can execute commands. Read-only mode blocks these sends. |
+| `set_font_size:18`, `goto_tab:3` | Set 8–48 logical pixels or choose a tab numbered from 1. |
+| `set_surface_title:Tests`, `set_tab_title:Build`, `set_window_title:Project` | Rename a pane, tab or window. Supply an empty title to reset it. |
+| `search:warning` | Open regex search with a query. |
+| `scroll_page_lines:8`, `scroll_page_fractional:0.5`, `scroll_to_row:0` | Scroll up by lines or a fraction of the pane height. Negative values scroll down. Rows count from zero at the oldest retained line. |
+
+Separate chords by spaces for sequences. A mismatch in the main table sends the buffered prefix and unmatched key to the application. An incomplete prefix is sent after two seconds by default. Set `key_sequence_timeout_ms = 0` at the top level to wait indefinitely. Esc cancels a prefix or leaves the current table. Unmatched keys in a table are consumed. `table:name` pushes a table. `once:name` returns to the previous table after one command or a mismatch. Tables nest up to 16 levels. Use `leave` to pop one table or `leave_all` to clear the stack. Focus loss clears all tables. This example starts resize mode with Ctrl+G then R.
+
+```toml
+[bindings]
+"ctrl+g r" = "table:resize"
+"ctrl+g h" = "Split left"
+"ctrl+g k" = "Split above"
+
+[key_tables.resize]
+h = "Resize split left"
+l = "Resize split right"
+k = "Resize split up"
+j = "Resize split down"
+enter = "leave"
+```
+
+```sh
+./target/release/ember --config config.example.toml --check-config
+./target/release/ember --list-shells
+./target/release/ember --list-actions
+./target/release/ember --list-themes
+./target/release/ember --list-fonts
+```
+
+## Performance and limits
+
+See [measurements and methodology](BENCHMARKS.md) and [first-round samples](benchmark-results.json) and [reverse-order samples](benchmark-reverse.json). The window waits for events when idle. Output notifications are coalesced. The PTY worker has a 128 KiB read buffer. The parser answers common device queries off the UI thread. The renderer copies visible cells before rasterization, uses a 2048 × 2048 RGBA atlas, merges adjacent same-color backgrounds and sends a batch of Vulkan instances, split around image draws.
+
+There is a 16-window limit per instance, a 64-session limit per window, a 4 MiB input queue per pane, and a 256-event pending limit for control traffic per pane. Excess inputs can be refused and control events can be dropped under overload. History defaults to 10,000 rows and is limited to about two million grid cells per pane. Oversized OSC sequences of 64 KiB or more are discarded. The cap for zero-width marks is 16 per cell. A frame can contain at most 1,048,576 draw instances across the main view and previews. Additional instances are omitted. These limits are separate from total process memory. Fonts, selection text, history metadata, the driver and the compositor also consume memory.
+
+This is a release candidate for testing. The [compatibility notes](COMPATIBILITY.md) describe known differences from Ghostty. Some emoji use monochrome outlines. A frame with more distinct glyphs than the atlas can hold can omit glyphs. The current renderer batches the visible viewport again on redraw. Hardware, fonts, desktop and workload affect results. No test establishes universal performance superiority or the absence of all memory errors.
+
+## Development
+
+The root application handles window events, commands and desktop interaction. The fourteen library crates separate updates to unrelated code.
+
+| Crate | Responsibility |
+|---|---|
+| ember-desktop | Desktop color preference, notification delivery and the quick terminal control socket |
+| ember-restore | Validated session snapshots and autosave ownership |
+| ember-wallpaper | Bounded local PNG and JPEG decoding for window backgrounds |
+| ember-graphics | Kitty and Sixel decoding, placement and quotas |
+| ember-scan | Handwritten x86-64 and AArch64 control-byte scanning |
+| ember-layout | Geometry, split tree, neighbor lookup, swaps |
+| ember-motion | Time-based cursor glide and redirection |
+| ember-settings | Interactive editor, draft and preview |
+| ember-config | TOML, profiles and shell discovery |
+| ember-theme | ANSI palette, true color and overrides |
+| ember-session | PTY worker, bounded input, event delivery |
+| ember-input | Key encoding, mouse reports and paste filtering |
+| ember-gpu | Shared Vulkan device, per-window glyph cache, rasterization, WGSL |
+| ember-paint | Viewport snapshots, cursor, selection, text decorations and borders |
+
+```sh
+cargo build --locked
+cargo test --workspace --release --locked
+cargo test --workspace --release --locked --no-default-features
+cargo clippy --workspace --all-targets --release --locked -- -D warnings
+cargo fmt --all --check
+cargo test -p ember-scan --release
+```
+
+The default simd feature enables the handwritten scanner and simdutf8. Disabling default features uses the portable scanner and standard UTF-8 validation. Dependencies such as memchr may still use SIMD. The CPU scanner uses checked dispatch and unaligned loads from fixed-size slices. All other Ember crates forbid unsafe Rust. Third-party dependencies and the adapted upstream libraries have their own unsafe code.
+
+## Origins and licenses
+
+Original Ember files use the MIT license. [Theme notices](THEMES.txt) cover palette sources and attribution. The local patches in vendor/ are needed to reproduce this build. The Cargo manifests omit upstream examples or external fixture targets which are outside this source package.
+
+- [Alacritty terminal 0.26.0](https://crates.io/crates/alacritty_terminal/0.26.0) is Apache-2.0. Ember adds batched row writes, caps on retained text, query-time color snapshots, graphics placement and mode handling, keyboard stack handling, asynchronous cleanup of closed PTYs, signal cleanup on failed process startup, checked account lookup and exit status collection for held commands.
+- [Alacritty 0.17.0](https://crates.io/crates/alacritty/0.17.0) supplies the adapted Apache-2.0 keyboard sequence builder in crates/input/src/keyboard.rs. See [the Apache license](vendor/alacritty_terminal/LICENSE-APACHE).
+- [winit 0.30.13](vendor/winit/EMBER.md) includes local Wayland layer-shell support and X11 frame corrections under the Apache-2.0 license.
+- [VTE 0.15.0](https://crates.io/crates/vte/0.15.0) is licensed under MIT or Apache-2.0. Ember adds span dispatch, control handling across partial reads, bounded OSC input, Kitty and Sixel parsing, and optional fast scanning and validation.
+- [ELYTerminal](https://github.com/ELY-Open-Source/ELYTerminal) informed the profile picker, pane navigation and background batching. Its [cursor glide](https://github.com/ELY-Open-Source/ELYTerminal/blob/d529b4b627ce6d8e0fcce721ee2cd969f8e0faf4/src/term/view/glide.rs) inspired the 90 ms easing. These features were implemented independently in Ember.
+- [Third-party notices](THIRD-PARTY.txt) accompany the build. Ghostty was used for comparison and its [theme collection](https://ghostty.org/docs/features/theme) supplied 819 color sets. The Ghostty executable is outside this distribution.
