@@ -99,7 +99,7 @@ pub fn reserved_edges() -> [f64; 4] {
     .map(|n| n.max(0.))
 }
 
-/// Give the keyboard back to the app that was in front before Ember.
+/// Give the keyboard back to the app that was in front before Hioke.
 pub fn hide_app() {
     if let Some(mtm) = MainThreadMarker::new() {
         NSApplication::sharedApplication(mtm).hide(None)

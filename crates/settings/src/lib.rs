@@ -1,10 +1,10 @@
 #![forbid(unsafe_code)]
 //! In-window settings editor. Only an explicit save commits the draft.
 mod access;
-use ember_config::{ANCHORS, CopyFormat, FITS, Settings};
-use ember_gpu::Renderer;
-use ember_layout::Rect;
-use ember_theme::Theme;
+use hioke_config::{ANCHORS, CopyFormat, FITS, Settings};
+use hioke_gpu::Renderer;
+use hioke_layout::Rect;
+use hioke_theme::Theme;
 use std::time::Instant;
 use winit::keyboard::{Key, ModifiersState, NamedKey as N};
 
@@ -24,7 +24,7 @@ const PAGES: [&str; 6] = [
     "Behavior",
 ];
 const PRESETS: [(&str, [u32; 4]); 6] = [
-    ("Ember", [0x101318, 0xdce3ed, 0xffb478, 0x385279]),
+    ("Hioke", [0x101318, 0xdce3ed, 0xffb478, 0x385279]),
     ("Glacier", [0x0c1826, 0xdaeaff, 0x78d5ff, 0x205475]),
     ("Orchid", [0x191522, 0xe9e0f6, 0xdaa5ff, 0x594577]),
     ("Forest", [0x101c19, 0xd2eee1, 0x86deb2, 0x2d594d]),
@@ -255,7 +255,7 @@ pub struct Editor {
     scroll: i32,
     max_scroll: i32,
     reveal: bool,
-    example: ember_motion::Glide,
+    example: hioke_motion::Glide,
     replay: bool,
 }
 fn hex(n: u32) -> String {
@@ -277,6 +277,12 @@ fn schemes() -> &'static [Scheme] {
                 for n in &mut colors {
                     *n = u32::from_str_radix(parts.next()?, 16).ok()?
                 }
+                // Disambiguate the imported scheme from the old built-in preset.
+                let name = if name == "Ember" {
+                    "Ember (community)"
+                } else {
+                    name
+                };
                 Some((name, colors))
             })
             .collect()
@@ -330,6 +336,9 @@ fn override_index(s: &Settings, dark: bool) -> Option<usize> {
     let name = override_name(s, dark);
     if name.is_empty() {
         return None;
+    }
+    if name.eq_ignore_ascii_case("Ember") {
+        return Some(0);
     }
     theme_names().position(|v| v.eq_ignore_ascii_case(name))
 }
@@ -1112,7 +1121,7 @@ impl Editor {
             r.text(
                 preview_x,
                 area.y + area.h + gap * 3 + ch,
-                "ember --quick-terminal",
+                "hioke --quick-terminal",
                 INK,
                 right,
                 false,
@@ -1326,7 +1335,7 @@ impl Editor {
         }
         // Fixed header and footer keep Save and Cancel reachable while scrolling.
         r.rect(0, 0, r.width(), row0 - gap, BG);
-        r.text(left, bar / 2, "EMBER", GOLD, right, true);
+        r.text(left, bar / 2, "HIOKE", GOLD, right, true);
         r.text(left + 7 * cw, bar / 2, "/  Settings", INK, right, true);
         let nav = 2 * bar;
         r.rect(left, nav + bar - 1, width, 1, LINE);
@@ -1431,6 +1440,18 @@ impl Editor {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn original_theme_name_still_selects_the_builtin_preset() {
+        for name in ["Ember", "hioke"] {
+            let settings = Settings {
+                dark_theme: name.into(),
+                ..Default::default()
+            };
+            assert_eq!(override_index(&settings, true), Some(0));
+        }
+        assert!(theme_names().any(|name| name == "Ember (community)"));
+    }
+
     #[test]
     fn each_setting_has_help() {
         for (page, fields) in NAMES.iter().enumerate() {

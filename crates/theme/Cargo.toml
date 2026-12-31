@@ -1,9 +1,9 @@
 [package]
-name = "ember-theme"
+name = "hioke-theme"
 version.workspace = true
 edition.workspace = true
 license = "MIT"
 
 [dependencies]
 alacritty_terminal.workspace = true
-ember-config.workspace = true
+hioke-config.workspace = true

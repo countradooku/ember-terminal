@@ -129,7 +129,7 @@ def test(root, enabled, client):
 
 
 def run(binary, enabled, client):
-    with tempfile.TemporaryDirectory(prefix="ember-transport-") as directory:
+    with tempfile.TemporaryDirectory(prefix="hioke-transport-") as directory:
         root = Path(directory)
         config = root / "config.toml"
         config.write_text('kitty_local_transfers=true\nkitty_image_directory=' +

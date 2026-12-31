@@ -18,12 +18,12 @@ define_class!(
     // SAFETY: NSObject has no subclassing requirements.
     #[unsafe(super(NSObject))]
     #[thread_kind = MainThreadOnly]
-    #[name = "EmberNotificationDelegate"]
+    #[name = "HiokeNotificationDelegate"]
     #[ivars = State]
     struct Delegate;
     unsafe impl NSObjectProtocol for Delegate {}
     unsafe impl UNUserNotificationCenterDelegate for Delegate {
-        // Show alerts for background tabs while another Ember window is active.
+        // Show alerts for background tabs while another Hioke window is active.
         #[unsafe(method(userNotificationCenter:willPresentNotification:withCompletionHandler:))]
         fn present(
             &self,

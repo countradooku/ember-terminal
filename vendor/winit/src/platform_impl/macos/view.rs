@@ -140,7 +140,7 @@ pub struct ViewState {
     /// The state of the `Option` as `Alt`.
     option_as_alt: Cell<OptionAsAlt>,
 
-    // Ember: tells typed text from text inserted by other input services.
+    // Hioke: tells typed text from text inserted by other input services.
     in_key_down: Cell<bool>,
 }
 
@@ -410,7 +410,7 @@ declare_class!(
 
             let is_control = string.chars().next().is_some_and(|c| c.is_control());
 
-            // Ember: the emoji picker and dictation insert text without a key
+            // Hioke: the emoji picker and dictation insert text without a key
             // press or marked text. Report it as a commit too.
             let direct = !self.ivars().in_key_down.get();
             if direct && unsafe { !self.hasMarkedText() } && !string.is_empty() {
@@ -510,7 +510,7 @@ declare_class!(
             }
         }
 
-        // Ember: offer Command keys to the application before the menu bar, so
+        // Hioke: offer Command keys to the application before the menu bar, so
         // its own bindings and dialogs take precedence. Leave the standard
         // app, window and emoji shortcuts to AppKit.
         #[method(performKeyEquivalent:)]

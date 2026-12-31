@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hioke — A terminal for Linux and macOS</title>
+  <meta name="description" content="Hioke is a GPU-accelerated terminal built in Rust. Explore Vulkan and Metal rendering, split panes, graphics, sessions and keyboard shortcuts.">
+  <meta name="theme-color" content="#101012">
+  <link rel="icon" href="assets/mark.svg">
+  <link rel="stylesheet" href="assets/site.css">
+  <script defer src="assets/site.js"></script>
+  <script defer src="assets/landscape.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip navigation</a>
+  <header id="top"></header>
+  <main id="main">
+    <section class="hero wrap">
+      <div class="lead">
+        <a class="release" href="guide.html#benchmarks"><span></span> v0.11.0 <i></i> Testing release <b data-icon="right"></b></a>
+        <h1>Hioke <span class="seal" lang="ja">火<br>桶</span></h1>
+        <p>A GPU-accelerated terminal for <strong>Linux</strong> and <strong>macOS</strong>. Built in Rust with Vulkan and Metal.</p>
+        <div class="actions">
+          <a class="primary" href="guide.html#install">Get started <b data-icon="right"></b></a>
+          <a class="secondary" href="https://github.com/countradooku/hioke"><b data-icon="github"></b> GitHub</a>
+        </div>
+      </div>
+      <div class="demo" aria-label="Interactive terminal illustration">
+        <div class="terminal">
+          <div class="titlebar">
+            <div class="dots" aria-hidden="true"><i></i><i></i><i></i></div>
+            <span><b data-icon="folder"></b> ~/hioke</span>
+            <button type="button" class="icon" id="motion" title="Pause animation" aria-label="Pause animation"><b data-icon="pause"></b></button>
+          </div>
+          <div class="prompt"><span>❯</span> <code id="typed">./landscape dusk</code><i></i></div>
+          <canvas width="1120" height="486" id="landscape" role="img" aria-label="A pixel art mountain at sunset, a shrine gate, and ripples on a lake"></canvas>
+          <div class="scenes" role="group" aria-label="Change the WebGL scene">
+            <button type="button" aria-pressed="true" data-scene="0"><b data-icon="sunset"></b>Dusk</button>
+            <button type="button" aria-pressed="false" data-scene="1"><b data-icon="moon"></b>Night</button>
+            <button type="button" aria-pressed="false" data-scene="2"><b data-icon="sun"></b>Dawn</button>
+            <small id="renderer">WEBGL</small>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="wrap section" id="documentation">
+      <div class="heading"><h2>Documentation</h2><a href="guide.html">All guides <b data-icon="right"></b></a></div>
+      <div class="cards">
+        <a href="guide.html#install"><b data-icon="terminal"></b><h3>Getting started</h3><p>Build Hioke and open your first shell on Linux or macOS.</p></a>
+        <a href="guide.html#configuration"><b data-icon="settings"></b><h3>Configuration</h3><p>Set your default shell, adjust fonts and customize keybindings.</p></a>
+        <a href="guide.html#controls"><b data-icon="keyboard"></b><h3>Keyboard shortcuts</h3><p>Navigate tabs, split panes and run commands from the keyboard.</p></a>
+        <a href="guide.html#sessions"><b data-icon="panes"></b><h3>Workspaces</h3><p>Move live shells between windows and restore your layouts.</p></a>
+        <a href="guide.html#graphics"><b data-icon="image"></b><h3>Inline graphics</h3><p>Display images and animations using Kitty graphics and Sixel.</p></a>
+        <a href="guide.html#settings"><b data-icon="palette"></b><h3>Themes &amp; appearance</h3><p>Preview colors, background images and cursor motion as you edit.</p></a>
+      </div>
+    </section>
+    <section class="wrap section" id="features">
+      <div class="heading"><h2>Inside Hioke</h2><a href="guide.html#compatibility">Compatibility <b data-icon="right"></b></a></div>
+      <div class="gallery">
+        <div id="examples" role="group" aria-label="Explore features">
+          <button aria-pressed="true" data-image="overview" data-page="tab-overview">Live tab overview<span>Find a running program by name or by its thumbnail.</span></button>
+          <button aria-pressed="false" data-image="preview" data-page="live-windows-and-inspector">Split panes<span>Keep code and output side by side, each with its own shell.</span></button>
+          <button aria-pressed="false" data-image="mocha" data-page="settings">Theme preview<span>Compare colors on real text before you save.</span></button>
+          <button aria-pressed="false" data-image="vt-events" data-page="live-windows-and-inspector">Terminal inspector<span>Inspect control sequences and colors as a program runs.</span></button>
+        </div>
+        <figure><a id="zoom" href="images/overview.png"><img loading="lazy" src="images/overview.png" alt="Hioke live tab overview"></a><figcaption>Hioke 0.11.0 · Linux <a id="featureLink" href="guide.html#tab-overview">Read guide <b data-icon="right"></b></a></figcaption></figure>
+      </div>
+    </section>
+  </main>
+  <footer></footer>
+  <noscript><a href="guide.html">Read the full Hioke manual</a></noscript>
+</body>
+</html>

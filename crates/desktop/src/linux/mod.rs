@@ -37,14 +37,14 @@ impl Watch {
         let stop = Arc::new(AtomicBool::new(false));
         let handle = Self(stop.clone());
         std::thread::Builder::new()
-            .name("ember-portal".into())
+            .name("hioke-portal".into())
             .spawn(move || {
                 let send: SendScheme = Arc::new(send);
                 let mut first = true;
                 while !stop.load(Ordering::Acquire) {
                     if let Err(e) = listen(&stop, send.clone()) {
                         if first {
-                            eprintln!("Ember · desktop theme unavailable: {e}")
+                            eprintln!("Hioke · desktop theme unavailable: {e}")
                         }
                         first = false;
                         send(None);
@@ -100,7 +100,7 @@ pub fn request_keyboard() -> std::io::Result<()> {
         return Ok(());
     }
     let worker = std::thread::Builder::new()
-        .name("ember-keyboard".into())
+        .name("hioke-keyboard".into())
         .spawn(|| {
             if let Ok(bus) = Connection::new_session() {
                 let proxy =

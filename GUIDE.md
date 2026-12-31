@@ -1,31 +1,39 @@
-# Ember 0.11.0 · User guide
+# Hioke 0.11.0 · User guide
 
-A terminal for Linux and macOS. Ember uses Rust, wgpu with Vulkan on Linux and Metal on macOS, pseudo-terminals, and an adapted Alacritty terminal engine. Each split has its own process and scrollback. Press **Ctrl+,** for settings and **Ctrl Shift P** to discover commands.
+A terminal for Linux and macOS. Hioke uses Rust, wgpu with Vulkan on Linux and Metal on macOS, pseudo-terminals, and an adapted Alacritty terminal engine. Each split has its own process and scrollback. Press **Ctrl+,** for settings and **Ctrl Shift P** to discover commands.
 
-![Ember with four live programs and vertical tabs](docs/images/vertical-tabs.png)
+![Hioke with four live programs and vertical tabs](docs/images/vertical-tabs.png)
 
-This guide describes Linux. Most of it applies to both. [Ember on macOS](MACOS.md) covers installation, Command shortcuts and differences.
+This guide describes Linux. Most of it applies to both. [Hioke on macOS](MACOS.md) covers installation, Command shortcuts and differences.
 
 ## Run
 
-Ember was tested on Fedora 45 for x86-64 Linux. You need a graphical desktop, a Vulkan loader and compatible driver, libxkbcommon, desktop fonts, and Wayland or X11 libraries. Hack is the preferred font. Other system monospace fonts work too. Link opening uses xdg-open. Rebuild from source if your system has an older glibc.
+Hioke was tested on Fedora 45 for x86-64 Linux. You need a graphical desktop, a Vulkan loader and compatible driver, libxkbcommon, desktop fonts, and Wayland or X11 libraries. Hack is the preferred font. Other system monospace fonts work too. Link opening uses xdg-open. Rebuild from source if your system has an older glibc.
 
 From this directory with a recent stable Rust toolchain, Cargo, a C compiler and linker installed, run
 
 ```sh
 cargo build --release --locked
-./target/release/ember
-./target/release/ember --grid 120x36 -d /tmp -e /bin/bash -l
-./target/release/ember --config config.example.toml
+./target/release/hioke
+./target/release/hioke --grid 120x36 -d /tmp -e /bin/bash -l
+./target/release/hioke --config config.example.toml
 ```
 
-The optional Makefile installs an executable, [desktop launcher](packaging/ember.desktop), icon and notices. After building, `make install PREFIX="$HOME/.local"` installs for your account if you choose to do so. The launcher expects `ember` in the desktop session's PATH. The install step can overwrite an existing Ember installation. Use `DESTDIR` to stage a package.
+The optional Makefile installs an executable, [desktop launcher](packaging/hioke.desktop), icon and notices. After building, `make install PREFIX="$HOME/.local"` installs for your account if you choose to do so. The launcher expects `hioke` in the desktop session's PATH. The install step can overwrite an existing Hioke installation. Use `DESTDIR` to stage a package.
 
-Use `--title "Build"` for a fixed initial window title and `--class ember-build` for the Wayland app ID or X11 class. Use `--hold` or `--wait-after-command` to leave the first pane open when its command exits. Enter dismisses it. For example, `ember --hold --working-directory=/tmp -e ls -l`. Exit status is shown when available. Put all terminal options before `-e`.
+Use `--title "Build"` for a fixed initial window title and `--class hioke-build` for the Wayland app ID or X11 class. Use `--hold` or `--wait-after-command` to leave the first pane open when its command exits. Enter dismisses it. For example, `hioke --hold --working-directory=/tmp -e ls -l`. Exit status is shown when available. Put all terminal options before `-e`.
 
-Ember uses the default shell unless given a command. An explicit command applies only to the initial pane. Exiting the shell closes its pane. An empty tab closes automatically. The application exits when its last window closes. The terminal advertises xterm-256color and truecolor. New tabs and splits try to inherit the active shell's local working directory through /proc.
+Hioke uses the default shell unless given a command. An explicit command applies only to the initial pane. Exiting the shell closes its pane. An empty tab closes automatically. The application exits when its last window closes. The terminal advertises xterm-256color and truecolor. New tabs and splits try to inherit the active shell's local working directory through /proc.
 
-In a Wayland session the same binary runs natively. To verify it with X11 unavailable, try `env -u DISPLAY ./target/release/ember`. This also removes DISPLAY from child programs. For normal use, leave both variables intact.
+In a Wayland session the same binary runs natively. To verify it with X11 unavailable, try `env -u DISPLAY ./target/release/hioke`. This also removes DISPLAY from child programs. For normal use, leave both variables intact.
+
+### Upgrading from Ember
+
+The command is now `hioke`. Update shell aliases, desktop shortcuts and window rules that used `ember`. Existing checkouts can switch with `git remote set-url origin https://github.com/countradooku/hioke.git`. On macOS, use `Hioke.app` and check notification permissions for the new bundle.
+
+For a new installation, settings live in `~/.config/hioke/config.toml` and sessions in `~/.local/state/hioke/`. Hioke respects XDG_CONFIG_HOME and XDG_STATE_HOME. If the new configuration file is absent, Hioke continues to use and save an existing `ember/config.toml` in the same config root. If the new state directory is absent and the old one contains a snapshot, Hioke uses the original `ember` state directory, including its autosave lock. No files are moved automatically.
+
+To switch locations, close both apps and back up your data first. Move the old config and state folders to their new names only if the destination directories do not exist. Otherwise merge your changes manually. The built-in theme is called Hioke. Old light and dark overrides named Ember still select it.
 
 ## Settings
 
@@ -34,11 +42,11 @@ Open **Settings** with **Ctrl+,**, the gear at the top right or the command pale
 - **Appearance** offers 825 palette entries, installed monospace fonts, font size, line height, padding, cursor shape and blinking. Type a name on the Theme row, for example `mocha`. Left and Right cycle matches. Enter clears the filter. Selecting a theme replaces custom palette colors. Enable Ligatures to shape short programming operators together. Cursor glide defaults to 90 ms and animates the visible cursor when you type, press Enter or navigate. Adjust the duration to replay it in the preview. Choose Off for immediate jumps.
 - **Colors** lets you type six hex digits for the background, foreground, accent and selection. Click any ANSI swatch to edit it. Selecting a preset replaces custom colors. Opacity adjusts the default background in 5% steps. Text, tab controls and explicit cell colors stay opaque. Transparency needs compositor support and a Vulkan surface that offers premultiplied alpha.
 - **Terminal** sets the default shell for future tabs and panes, history, wheel speed, copy on selection, OSC 52 writes, confirmation when closing a window with multiple sessions and optional shell integration. Current processes keep running. Reducing the history limit can discard older rows on Save.
-- **Workspace** includes vertical tabs, automatic session restore, inline images and program icons. The sidebar moves back to the top in narrow windows. Icons are drawn by Ember. They follow the foreground process group of the active pane in each tab using Linux /proc. No additional icon fonts are needed. Short jobs may finish between checks. A command running in the shell’s own process group can retain the shell icon. Under a multiplexer or SSH the local client can remain the foreground program.
+- **Workspace** includes vertical tabs, automatic session restore, inline images and program icons. The sidebar moves back to the top in narrow windows. Icons are drawn by Hioke. They follow the foreground process group of the active pane in each tab using Linux /proc. No additional icon fonts are needed. Short jobs may finish between checks. A command running in the shell’s own process group can retain the shell icon. Under a multiplexer or SSH the local client can remain the foreground program.
 - **Background** lets you drop a PNG or JPEG onto Settings, or paste its absolute path with Ctrl+V. Try Cover at 25% for a subtle image. Choose from four fits, nine anchors, tiling and an image intensity relative to the window opacity. Values above 100% can make the picture more opaque in translucent windows. Delete removes it. To generate the [sample landscape](docs/images/wallpaper.png), run `python3 graphics-demo.py --png landscape.png` in a writable directory and drop the file onto Settings. Reload with Ctrl Shift L after changing an image on disk.
 - **Behavior** controls which side of a closing tab receives focus, where a new tab appears, and whether the bar stays visible, appears only with multiple tabs, or stays hidden. Ctrl Shift G works in all three modes. Choose whether panes focus on hover, new windows inherit zoom, windows, tabs or splits inherit directories, and copying or typing clears a selection. See the [control panel](docs/images/behavior.png).
 
-To follow the desktop, set **Colors → Light theme** and **Dark theme** independently. Type to filter and use the arrows to preview matches. Delete resets an override. The [light](docs/images/system-light.png) and [dark](docs/images/system-dark.png) previews leave the base palette intact. With an override enabled, Ember watches the [XDG Settings portal](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.Settings.html). Unknown or unavailable preferences and empty overrides use the base palette. A window with an open settings draft defers changes saved in another window until you leave the editor.
+To follow the desktop, set **Colors → Light theme** and **Dark theme** independently. Type to filter and use the arrows to preview matches. Delete resets an override. The [light](docs/images/system-light.png) and [dark](docs/images/system-dark.png) previews leave the base palette intact. With an override enabled, Hioke watches the [XDG Settings portal](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.Settings.html). Unknown or unavailable preferences and empty overrides use the base palette. A window with an open settings draft defers changes saved in another window until you leave the editor.
 
 [Background settings](docs/images/bgsettings.png)
 
@@ -93,21 +101,21 @@ The command palette includes window size reset, maximize, decorations, backgroun
 
 Press **Ctrl Shift G** to see [live thumbnails](docs/images/overview.png) of the tabs in this window. Filter by title, program, pane label or tab number. Use the arrows or Tab to select a preview and Enter to open it. Page Up, Page Down or the wheel switches pages. Click to open, middle-click to close or right-click to rename. Esc returns to your current tab.
 
-Ember draws up to six previews per page with the same Vulkan renderer as the main window. Opening the overview leaves application grids unchanged. An inactive pane can show a clipped view after the main window is resized.
+Hioke draws up to six previews per page with the same Vulkan renderer as the main window. Opening the overview leaves application grids unchanged. An inactive pane can show a clipped view after the main window is resized.
 
 ## Quick terminal
 
-Press **Ctrl Shift F12** in Ember or use **Toggle Quick Terminal** from the desktop launcher. To invoke it from other apps, assign `ember --quick-terminal` to a custom shortcut in your desktop settings. Use the executable’s absolute path if it is outside PATH. No global shortcut is registered automatically.
+Press **Ctrl Shift F12** in Hioke or use **Toggle Quick Terminal** from the desktop launcher. To invoke it from other apps, assign `hioke --quick-terminal` to a custom shortcut in your desktop settings. Use the executable’s absolute path if it is outside PATH. No global shortcut is registered automatically.
 
 ```sh
-ember --quick-terminal
-ember --quick-terminal=show
-ember --quick-terminal=hide
+hioke --quick-terminal
+hioke --quick-terminal=show
+hioke --quick-terminal=hide
 ```
 
 **Settings → Workspace** has a [live placement preview](docs/images/qsettings.png). Choose top, bottom, left, right or center. Size is 15–100% of the available depth, or of both dimensions for center. The default opens at the top at 40% and hides on focus loss. Finish any settings or confirmation dialog before hiding. Geometry changes take effect on the next reveal. If you saved settings in another process, use **Ctrl Shift L** in the quick terminal to reload them.
 
-On Wayland this requires [layer shell](https://wayland.app/protocols/wlr-layer-shell-unstable-v1) version 4 or later. Focus and output choice depend on the compositor. On X11 Ember requests a borderless, always-on-top window on the primary display. **Background blur** requests compositor blur when opacity is below 100%. The visible effect depends on desktop support.
+On Wayland this requires [layer shell](https://wayland.app/protocols/wlr-layer-shell-unstable-v1) version 4 or later. Focus and output choice depend on the compositor. On X11 Hioke requests a borderless, always-on-top window on the primary display. **Background blur** requests compositor blur when opacity is below 100%. The visible effect depends on desktop support.
 
 A separate process owns the quick terminal for each user, display and application class. A private XDG_RUNTIME_DIR is required. Later launches send only show, hide or toggle. Startup commands and directories apply to a new owner only. Use a distinct `--class` for another independent panel. The quick terminal uses the Workspace size setting instead of `--grid`.
 
@@ -115,7 +123,7 @@ Hiding releases the window and renderer while keeping tabs, split panes, process
 
 ## Global shortcuts
 
-To use Ember shortcuts while another application has focus, add this optional table to your config and press **Ctrl Shift L** in an ordinary Ember window. The desktop can prompt for approval and let you change the keys. Leave the table empty to disable registration.
+To use Hioke shortcuts while another application has focus, add this optional table to your config and press **Ctrl Shift L** in an ordinary Hioke window. The desktop can prompt for approval and let you change the keys. Leave the table empty to disable registration.
 
 ```toml
 [global_shortcuts]
@@ -124,9 +132,9 @@ new_window = "CTRL+ALT+Return"
 activate = "LOGO+F10"
 ```
 
-Ember uses the [GlobalShortcuts portal](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.GlobalShortcuts.html). Use XKB key names with uppercase modifiers such as CTRL, ALT, SHIFT and LOGO. Bind a single chord to each of the actions above or to `new_tab`, `previous_tab`, `next_tab`, `command_palette` or `settings`. The desktop decides which triggers are granted. A modal dialog or Settings stays open when a tab switch arrives.
+Hioke uses the [GlobalShortcuts portal](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.GlobalShortcuts.html). Use XKB key names with uppercase modifiers such as CTRL, ALT, SHIFT and LOGO. Bind a single chord to each of the actions above or to `new_tab`, `previous_tab`, `next_tab`, `command_palette` or `settings`. The desktop decides which triggers are granted. A modal dialog or Settings stays open when a tab switch arrives.
 
-One ordinary Ember process owns registration per session bus. Other configured instances wait for ownership. Keep an ordinary window running, or use the desktop launcher shortcut described under [Quick terminal](#quick-terminal). The panel process alone does not register shortcuts. If the desktop denies the request, local bindings still work. Change the table and reload or restart to request registration again.
+One ordinary Hioke process owns registration per session bus. Other configured instances wait for ownership. Keep an ordinary window running, or use the desktop launcher shortcut described under [Quick terminal](#quick-terminal). The panel process alone does not register shortcuts. If the desktop denies the request, local bindings still work. Change the table and reload or restart to request registration again.
 
 ## Progress, alerts and working directories
 
@@ -140,7 +148,7 @@ printf '\033]9;4;0\007'
 
 Two optional permissions under **Settings → Terminal** default to off. These apply to terminal output, including text from remote hosts.
 
-- **Desktop alerts** allows OSC 9 and OSC 777 messages through the [desktop notification service](https://specifications.freedesktop.org/notification/latest/protocol.html). Ember escapes markup, limits text length and sends at most one alert per second. When the service supports actions, clicking an alert requests focus for its original pane. This also applies to [command completion](#command-completion) alerts. A click can reveal a hidden panel. It cannot run commands. Ember remembers up to 64 destinations for ten minutes and forgets a destination on use or dismissal. Closed panes are ignored. Finish an open dialog before switching panes.
+- **Desktop alerts** allows OSC 9 and OSC 777 messages through the [desktop notification service](https://specifications.freedesktop.org/notification/latest/protocol.html). Hioke escapes markup, limits text length and sends at most one alert per second. When the service supports actions, clicking an alert requests focus for its original pane. This also applies to [command completion](#command-completion) alerts. A click can reveal a hidden panel. It cannot run commands. Hioke remembers up to 64 destinations for ten minutes and forgets a destination on use or dismissal. Closed panes are ignored. Finish an open dialog before switching panes.
 - **Trust OSC 7** lets output suggest a local directory for new panes and saved sessions. Only UTF-8 file URLs with an empty host, localhost or the local hostname are accepted. A remote process can print a local-looking URL. Leave this off for untrusted output.
 
 ## Live windows and inspector
@@ -151,7 +159,7 @@ Press **Ctrl Shift I** to inspect the active pane. Hover over text to see its ce
 
 Switch to **VT events** or run **Inspect VT events** from the palette to start recording controls in this pane. The panel groups repeats, keeps up to 256 records and offers Pause and Clear. Switch back to Cells or close the inspector to stop the trace. Records include control types, final bytes and limited numeric parameters. The trace omits typed keys, ordinary text, and the contents of strings such as clipboard transfers and images.
 
-![VT events captured from a sample build transcript in Ember](docs/images/vt-events.png)
+![VT events captured from a sample build transcript in Hioke](docs/images/vt-events.png)
 
 ## Sessions
 
@@ -159,11 +167,11 @@ Use **Ctrl Shift S** to save this window to `saved.toml`. **Ctrl Shift Y** adds 
 
 Enable **Workspace → Restore session** for a separate automatic snapshot in `last.toml`. The first regular instance owns autosave, guarded by a file lock. It includes windows created with Ctrl Shift N. Layout changes are saved after a short delay and directory changes are checked every ten seconds. Choose **Close all windows** and confirm to save the group before exiting. Closing one of several windows removes it from the next automatic snapshot. Closing the final window saves its layout.
 
-The state directory is `$XDG_STATE_HOME/ember` or `~/.local/state/ember`. The private, unencrypted TOML snapshots record split trees, ratios, zoom, active panes and tabs, custom names and local directories. The current configured default shell starts in each pane. Restoring into an existing window preserves that window’s name. Missing directories fall back to the launch folder. Newly restored windows request the saved logical size, zoom, fullscreen and maximized state. On X11 Ember also requests the saved outer position if it still lies on an available monitor. Wayland placement belongs to the compositor. Use `--grid 120x36` to override restored geometry and zoom. Appending tabs leaves the current window size alone. Process state, commands and scrollback are excluded. `--fresh`, `--hold`, `-e` and `-d` disable automatic restore and autosave for the instance. All configurations using the same state directory share the three snapshot names.
+The state directory is `$XDG_STATE_HOME/hioke` or `~/.local/state/hioke`. The private, unencrypted TOML snapshots record split trees, ratios, zoom, active panes and tabs, custom names and local directories. The current configured default shell starts in each pane. Restoring into an existing window preserves that window’s name. Missing directories fall back to the launch folder. Newly restored windows request the saved logical size, zoom, fullscreen and maximized state. On X11 Hioke also requests the saved outer position if it still lies on an available monitor. Wayland placement belongs to the compositor. Use `--grid 120x36` to override restored geometry and zoom. Appending tabs leaves the current window size alone. Process state, commands and scrollback are excluded. `--fresh`, `--hold`, `-e` and `-d` disable automatic restore and autosave for the instance. All configurations using the same state directory share the three snapshot names.
 
 ## Unicode and fonts
 
-Ember groups a base character and its marks into a terminal cell. A wide cluster occupies two columns. This lets a family emoji, a flag or a Korean syllable move and copy as a unit. Ember uses up to 16 additional code points per cell. Install fonts for the scripts you use. Noto Color Emoji with COLRv1 outlines was tested here. Run `python3 tools/unicode-demo.py` in a fresh pane to [compare the results](docs/images/unicode.png).
+Hioke groups a base character and its marks into a terminal cell. A wide cluster occupies two columns. This lets a family emoji, a flag or a Korean syllable move and copy as a unit. Hioke uses up to 16 additional code points per cell. Install fonts for the scripts you use. Noto Color Emoji with COLRv1 outlines was tested here. Run `python3 tools/unicode-demo.py` in a fresh pane to [compare the results](docs/images/unicode.png).
 
 - **Appearance → Shape words** is on by default. It shapes neighboring letters together for Arabic and several Indic and Southeast Asian scripts. Turn it off with `contextual_shaping = false` for programs that draw individual cells. Foreground, background, underlines, cursor and selection changes preserve the shaped word. Font weight, italic, concealment, script and direction changes can break a run. Runs are limited to 31 columns and 256 UTF-8 bytes.
 - **Appearance → Bidirectional text** enables visual reordering with `bidi = true`. Try it for Arabic and Hebrew alongside Latin text, numbers and punctuation. The preview updates when you change either text switch. Save applies the setting to the window. It defaults to off for grid applications that already reorder their own text.
@@ -173,44 +181,44 @@ Ember groups a base character and its marks into a terminal cell. A wide cluster
 
 With bidirectional text enabled, run `python3 tools/bidi-demo.py` in a fresh pane. The demo clears that pane. Compare the three Arabic samples near the bottom. The letters stay joined across foreground and background changes.
 
-![Mixed Hebrew, Arabic, English and CJK text in Ember with color changes inside Arabic words](docs/images/bidi.png)
+![Mixed Hebrew, Arabic, English and CJK text in Hioke with color changes inside Arabic words](docs/images/bidi.png)
 
-Ember applies the [Unicode bidirectional algorithm](https://www.unicode.org/reports/tr9/) to visible terminal graphemes, taking the base direction from the paragraph. Soft wraps share direction context. The cursor, IME position, selection, links, mouse coordinates and accessibility runs use the same mapping. Clipboard and exported text keep logical order. A contiguous logical selection can cover several visual spans. Explicit direction controls can change how a command looks. Inspect unfamiliar input before running it.
+Hioke applies the [Unicode bidirectional algorithm](https://www.unicode.org/reports/tr9/) to visible terminal graphemes, taking the base direction from the paragraph. Soft wraps share direction context. The cursor, IME position, selection, links, mouse coordinates and accessibility runs use the same mapping. Clipboard and exported text keep logical order. A contiguous logical selection can cover several visual spans. Explicit direction controls can change how a command looks. Inspect unfamiliar input before running it.
 
 The layout starts at the top visible row and works in chunks of up to 16 rows, with an earlier break after a row reaches the 16,384-cell analysis threshold. Scrolling can therefore change the context for a paragraph that is only partially visible. Paragraphs with Kitty Unicode placeholders keep their grid placement. Rectangular selections use logical columns. Prompt and command navigation continue to follow the grid.
 
 ## Accessibility
 
-Ember uses [AccessKit](https://docs.rs/accesskit_winit/0.34.3/accesskit_winit/) to provide Linux AT-SPI support. When desktop accessibility is enabled, a screen reader can inspect visible terminal text, caret and linear selection, focus a split, switch tabs and operate Settings. Use Ctrl+, to open Settings, Tab to change section, arrows to adjust a row, and Save to commit changes. Accessibility clients can select visible text and clear a selection, replace the contents of Find, Rename, tab filtering and command search fields, and activate visible command results. The terminal does not accept text replacement through AT-SPI. The inspector exposes controls to start, pause, resume or clear the trace.
+Hioke uses [AccessKit](https://docs.rs/accesskit_winit/0.34.3/accesskit_winit/) to provide Linux AT-SPI support. When desktop accessibility is enabled, a screen reader can inspect visible terminal text, caret and linear selection, focus a split, switch tabs and operate Settings. Use Ctrl+, to open Settings, Tab to change section, arrows to adjust a row, and Save to commit changes. Accessibility clients can select visible text and clear a selection, replace the contents of Find, Rename, tab filtering and command search fields, and activate visible command results. The terminal does not accept text replacement through AT-SPI. The inspector exposes controls to start, pause, resume or clear the trace.
 
 **Editing fields** · Use Left and Right to move by grapheme, Shift to extend a selection, Home and End to jump, and Ctrl A, C, X or V to select all, copy, cut or paste. Backspace and Delete respect joined emoji and combining marks. In the tab overview, plain arrows navigate thumbnails. Hold Ctrl to move the filter caret. AT-SPI clients can set a caret or selection in these fields. A request to split a grapheme is ignored.
 
-Ember builds the tree on demand, with updates at most once per 60 ms while the window redraws. Scroll back to read older output. Only visible rows are included. Concealed cells become spaces. Image placeholders use an object replacement character. Terminal content, tab titles and configuration labels visible in the tree are available to accessibility clients. The tree excludes queued paste contents and raw PTY input.
+Hioke builds the tree on demand, with updates at most once per 60 ms while the window redraws. Scroll back to read older output. Only visible rows are included. Concealed cells become spaces. Image placeholders use an object replacement character. Terminal content, tab titles and configuration labels visible in the tree are available to accessibility clients. The tree excludes queued paste contents and raw PTY input.
 
-The tree labels up to 256 visible inline image placements with the protocol and source dimensions. Ember does not infer a description of their content. The [AT-SPI test](tools/accessibility-check.py) uses a separate client and a private desktop bus. Reading with Orca, braille navigation, complex selection and speech feedback during edits need further testing.
+The tree labels up to 256 visible inline image placements with the protocol and source dimensions. Hioke does not infer a description of their content. The [AT-SPI test](tools/accessibility-check.py) uses a separate client and a private desktop bus. Reading with Orca, braille navigation, complex selection and speech feedback during edits need further testing.
 
 ## Graphics
 
-[Kitty graphics](https://sw.kovidgoyal.net/kitty/graphics-protocol/) lets programs send pixel images and reuse them by ID. [Sixel](https://vt100.net/dec/ek-vt3xx-hr-002.pdf#page=107) encodes vertical strips of six pixels with a palette. In a default-size Ember window run `python3 graphics-demo.py` from this folder to compare both. It clears the visible display. For an image viewer, use a direct transfer, for example `kitten icat --transfer-mode=stream picture.png` when available. Choose **Workspace → Inline images** to turn both protocols off.
+[Kitty graphics](https://sw.kovidgoyal.net/kitty/graphics-protocol/) lets programs send pixel images and reuse them by ID. [Sixel](https://vt100.net/dec/ek-vt3xx-hr-002.pdf#page=107) encodes vertical strips of six pixels with a palette. In a default-size Hioke window run `python3 graphics-demo.py` from this folder to compare both. It clears the visible display. For an image viewer, use a direct transfer, for example `kitten icat --transfer-mode=stream picture.png` when available. Choose **Workspace → Inline images** to turn both protocols off.
 
-Direct Kitty uploads support RGB, RGBA, indexed color, indexed color with alpha, PNG, zlib, chunks, query replies, placement IDs, crops, cell scaling, offsets, stacking and deletion. Ember also handles [Unicode placeholders](https://sw.kovidgoyal.net/kitty/graphics-protocol/#unicode-placeholders), relative placements and selected feature queries. Virtual placements let an app represent parts of a picture as text cells, so they scroll with the surrounding text. Run `python3 graphics-demo.py --virtual` in an 84 × 24 pane to see a text cutout and a child image. With tmux the demo requires passthrough already enabled for the session.
+Direct Kitty uploads support RGB, RGBA, indexed color, indexed color with alpha, PNG, zlib, chunks, query replies, placement IDs, crops, cell scaling, offsets, stacking and deletion. Hioke also handles [Unicode placeholders](https://sw.kovidgoyal.net/kitty/graphics-protocol/#unicode-placeholders), relative placements and selected feature queries. Virtual placements let an app represent parts of a picture as text cells, so they scroll with the surrounding text. Run `python3 graphics-demo.py --virtual` in an 84 × 24 pane to see a text cutout and a child image. With tmux the demo requires passthrough already enabled for the session.
 
-![Ember displaying Unicode image placeholders through tmux](docs/images/tmux.png)
+![Hioke displaying Unicode image placeholders through tmux](docs/images/tmux.png)
 
 For [Kitty stacking](https://sw.kovidgoyal.net/kitty/graphics-protocol/), nonnegative z values draw over text. Negative values draw behind text and above ordinary backgrounds, except values below −1,073,741,824 which draw beneath colored cells. Selection and cursor highlights remain over negative layers. Spatial deletion can follow a chain of parent placements anchored in the grid. A virtual placement has no physical origin until its placeholder text is resolved for display.
 
 ### Image transfers
 
-**Streaming works by default.** Try `kitten icat --detect-support`, then `kitten icat picture.png`. A remote program can use `kitten icat --transfer-mode=stream picture.png`. Ember processes large single escape sequences incrementally and also accepts explicit chunks. The transfer limit is 16 MiB after Base64 decoding. Zlib output is limited to 16 MiB too. The decoded image can contain at most 4,194,304 pixels with a maximum of 4,096 per side.
+**Streaming works by default.** Try `kitten icat --detect-support`, then `kitten icat picture.png`. A remote program can use `kitten icat --transfer-mode=stream picture.png`. Hioke processes large single escape sequences incrementally and also accepts explicit chunks. The transfer limit is 16 MiB after Base64 decoding. Zlib output is limited to 16 MiB too. The decoded image can contain at most 4,194,304 pixels with a maximum of 4,096 per side.
 
 [Indexed images](https://sw.kovidgoyal.net/kitty/graphics-protocol/#indexed-color-data) use `f=8` for one palette index per pixel and `f=16` for an index and an alpha byte. They follow live theme and OSC palette changes. Indices 0 through 247 use terminal colors. The remaining entries select background, foreground, selection colors, cursor colors, link accent and foreground in that order. Use RGB or RGBA for animation.
 
 **Workspace → Image storage** sets the decoded pixel budget separately for each primary and alternate screen. The default is 32 MiB. A smaller limit can evict images immediately upon saving. Set `image_storage_mib` from 0 through 96 in TOML for exact steps. Zero disables Kitty and Sixel. A separate 128 MiB process limit applies across all screens. Animations count every frame.
 
-**Local transfers are off by default.** Only enable them for trusted local programs. Terminal output can come from remote connections, logs or files. While enabled, any such output can request local reads within the allowed locations and removal of matching disposable objects. Ember cannot distinguish those requests from a local viewer. Keep the options disabled when reading untrusted content. These settings apply to all panes using the configuration.
+**Local transfers are off by default.** Only enable them for trusted local programs. Terminal output can come from remote connections, logs or files. While enabled, any such output can request local reads within the allowed locations and removal of matching disposable objects. Hioke cannot distinguish those requests from a local viewer. Keep the options disabled when reading untrusted content. These settings apply to all panes using the configuration.
 
 - **Workspace → Local transfers** enables temporary files and Linux shared memory. The equivalent top-level setting is `kitty_local_transfers = true`. Test with `kitten icat --transfer-mode=memory picture.png` or `--transfer-mode=file`.
-- For `t=t`, Ember accepts a direct child of /tmp, /dev/shm or the absolute TMPDIR, named with a `kitty-tty-graphics-protocol-` or `tty-graphics-protocol-` prefix. For `t=s` it accepts such names and `icat-` names in /dev/shm with an optional leading slash. These private, single-link regular files must belong to the current user. After successful decoding Ember checks the name against the open file and removes it. Symlinks are refused for both modes.
+- For `t=t`, Hioke accepts a direct child of /tmp, /dev/shm or the absolute TMPDIR, named with a `kitty-tty-graphics-protocol-` or `tty-graphics-protocol-` prefix. For `t=s` it accepts such names and `icat-` names in /dev/shm with an optional leading slash. These private, single-link regular files must belong to the current user. After successful decoding Hioke checks the name against the open file and removes it. Symlinks are refused for both modes.
 - For `t=f` only, set the independent top-level `kitty_image_directory` to an absolute, dedicated folder containing only images you want terminal programs to read. Leave it empty to disable. Use a local filesystem. Reads follow relative links beneath this folder without crossing mounts. The root path must be free of symlinks. Regular file transfers never remove the file.
 - These local modes use Linux openat2 and /proc/self/fd. File ranges use `O` for byte offset and `S` for byte count. A failed read returns a generic error. Some clients use different names or permissions and will need streaming.
 
@@ -218,11 +226,11 @@ For [Kitty stacking](https://sw.kovidgoyal.net/kitty/graphics-protocol/), nonneg
 
 Run `python3 tools/animation-demo.py` in a fresh pane. It sends an image, adds frames, plays them on a timer, stops on green and replaces that frame with blue. For [Kitty animation](https://sw.kovidgoyal.net/kitty/graphics-protocol/#animation), use `a=f` for new frames or rectangular edits, `a=a` for playback and seeking, and `a=c` for copies or alpha composition. Frame numbers start at 1. A successful frame upload or edit returns the frame number unless replies are suppressed. Successful animation controls are silent. Set a duration for the root frame if you want to display it during playback. New frames default to 40 ms. A negative gap skips a frame. The loading state waits at the last frame for more data.
 
-Ember stores complete RGBA frames in memory, even for small changes. Each image can have up to 256 frames including its root, within the shared screen and process budgets. Large animations can hit the byte limit sooner. Playback advances on redraw and skips catch-up after inactivity. This can slow playback under load.
+Hioke stores complete RGBA frames in memory, even for small changes. Each image can have up to 256 frames including its root, within the shared screen and process budgets. Large animations can hit the byte limit sooner. Playback advances on redraw and skips catch-up after inactivity. This can slow playback under load.
 
 ### Sixel
 
-Sixel supports RGB and HLS colors, repeats, transparent or solid backgrounds, raster bounds and non-square pixel ratios. Private mode 80 displays at the upper left and preserves the cursor. Mode 8452 requests cursor placement to the right. Mode 1070 selects private palettes by default. Reset it for a shared palette. [XTSMGRAPHICS](https://invisible-island.net/xterm/ctlseqs/ctlseqs.html) supports read, reset, set and maximum queries for the register count and the geometry. The register range is 1–1,024. Explicit dimensions must fit the current viewport and the image budget. Setting a smaller limit affects subsequent Sixel transfers. Clearing part of a line or screen clips Sixel cells while keeping the other portions visible. If an image would require more than 128 separate clip regions, Ember discards that placement. Sixel placements own their image data separately from the Kitty ID namespace. Images use a separate Vulkan texture and pane clipping. See [coverage and limitations](COMPATIBILITY.md).
+Sixel supports RGB and HLS colors, repeats, transparent or solid backgrounds, raster bounds and non-square pixel ratios. Private mode 80 displays at the upper left and preserves the cursor. Mode 8452 requests cursor placement to the right. Mode 1070 selects private palettes by default. Reset it for a shared palette. [XTSMGRAPHICS](https://invisible-island.net/xterm/ctlseqs/ctlseqs.html) supports read, reset, set and maximum queries for the register count and the geometry. The register range is 1–1,024. Explicit dimensions must fit the current viewport and the image budget. Setting a smaller limit affects subsequent Sixel transfers. Clearing part of a line or screen clips Sixel cells while keeping the other portions visible. If an image would require more than 128 separate clip regions, Hioke discards that placement. Sixel placements own their image data separately from the Kitty ID namespace. Images use a separate Vulkan texture and pane clipping. See [coverage and limitations](COMPATIBILITY.md).
 
 ## Copy and export
 
@@ -245,7 +253,7 @@ Open **Ctrl Shift O** and type `zsh` for one new tab. To make it the default, op
 
 If your shell already provides OSC 133 markers, leave Shell integration off. Otherwise, enable it under **Settings → Terminal** for Bash 5.1+ or Zsh. This works for new default shells named `bash` or `zsh` without arguments, including a matching inherited `$SHELL`. Explicit commands, arguments and named profile launches are skipped.
 
-Ember writes private temporary startup wrappers under `$XDG_RUNTIME_DIR` or `/tmp`. Bash uses an alternate rc file that reads the usual interactive .bashrc. Zsh temporarily redirects ZDOTDIR, loads the original .zshenv and .zshrc and restores the directory. Custom startup logic can conflict with wrappers. Ember removes its files when the pane is dropped. A forced shutdown can leave a private directory behind. No user startup file is edited. For manual integration instead, source [shell/ember.zsh](shell/ember.zsh) from Zsh or [shell/ember.bash](shell/ember.bash) from Bash.
+Hioke writes private temporary startup wrappers under `$XDG_RUNTIME_DIR` or `/tmp`. Bash uses an alternate rc file that reads the usual interactive .bashrc. Zsh temporarily redirects ZDOTDIR, loads the original .zshenv and .zshrc and restores the directory. Custom startup logic can conflict with wrappers. Hioke removes its files when the pane is dropped. A forced shutdown can leave a private directory behind. No user startup file is edited. For manual integration instead, source [shell/hioke.zsh](shell/hioke.zsh) from Zsh or [shell/hioke.bash](shell/hioke.bash) from Bash.
 
 ### Command completion
 
@@ -263,13 +271,13 @@ The default policy is `never`. Other options are `unfocused` and `always`. Use `
 
 ## Configuration
 
-Ember reads `$XDG_CONFIG_HOME/ember/config.toml`, falling back to `~/.config/ember/config.toml`. Use `--no-config` for defaults or `--config FILE` for a specific file. See [the example](config.example.toml) for colors, font size in logical pixels, shell, saved commands, cursor and scrollback. Choose **Open configuration file** in the palette to open it with xdg-open. This creates a commented file if missing. Choose **Edit configuration in new window** to run the terminal editor specified by VISUAL or EDITOR, in that order. Ember splits quoted arguments and appends the absolute path without evaluating shell expressions. Press Ctrl Shift L after external edits. If the file settings have changed since launch, Ember rejects a conflicting save. With `--no-config`, Save still targets the normal path and may report a conflict. Profiles are argument arrays with an executable first. The profile picker shows configured entries before discovered shells. Configured shell commands run at startup, so use a trusted config file.
+Hioke reads `$XDG_CONFIG_HOME/hioke/config.toml`, falling back to `~/.config/hioke/config.toml`. Use `--no-config` for defaults or `--config FILE` for a specific file. See [the example](config.example.toml) for colors, font size in logical pixels, shell, saved commands, cursor and scrollback. Choose **Open configuration file** in the palette to open it with xdg-open. This creates a commented file if missing. Choose **Edit configuration in new window** to run the terminal editor specified by VISUAL or EDITOR, in that order. Hioke splits quoted arguments and appends the absolute path without evaluating shell expressions. Press Ctrl Shift L after external edits. If the file settings have changed since launch, Hioke rejects a conflicting save. With `--no-config`, Save still targets the normal path and may report a conflict. Profiles are argument arrays with an executable first. The profile picker shows configured entries before discovered shells. Configured shell commands run at startup, so use a trusted config file.
 
 OSC 52 clipboard reads are disabled. OSC 52 writes require an explicit setting and an active focused session. Wayland clipboard access depends on compositor support for data control or the XWayland fallback. Right-click pastes in the terminal. A paste with line breaks into a program without bracketed paste requires Enter to confirm. Esc cancels it.
 
 The top-level setting `font_features = { zero = 1, ss01 = 1, calt = 0 }` selects OpenType features by four-byte tag. Fonts determine the available substitutions. The Ligatures switch separately controls grouping of short operator runs.
 
-Under `[bindings]` use a lowercase key chord and a command name from `ember --list-actions`. Modifier order is ctrl, alt, shift, super. For example, `"ctrl+shift+u" = "Toggle read-only pane"`. Values `ignore` and `unbound` swallow a key or pass it to the application. See [the example](config.example.toml). The palette shows standard shortcuts.
+Under `[bindings]` use a lowercase key chord and a command name from `hioke --list-actions`. Modifier order is ctrl, alt, shift, super. For example, `"ctrl+shift+u" = "Toggle read-only pane"`. Values `ignore` and `unbound` swallow a key or pass it to the application. See [the example](config.example.toml). The palette shows standard shortcuts.
 
 For single keys, put `performable:` or `unconsumed:` before the **value**. With `"ctrl+c" = "performable:Copy selection"`, Ctrl C copies a selection when present and reaches the foreground program otherwise. Conditions are supported for selection operations, terminal title, working directory, tab movement, pane focus, zoom and equalization. With `"f6" = "unconsumed:Reload configuration"`, the foreground program also receives F6. Forwarding occurs before the action, in the original pane, and respects read-only and Vi modes.
 
@@ -316,11 +324,11 @@ enter = "leave"
 ```
 
 ```sh
-./target/release/ember --config config.example.toml --check-config
-./target/release/ember --list-shells
-./target/release/ember --list-actions
-./target/release/ember --list-themes
-./target/release/ember --list-fonts
+./target/release/hioke --config config.example.toml --check-config
+./target/release/hioke --list-shells
+./target/release/hioke --list-actions
+./target/release/hioke --list-themes
+./target/release/hioke --list-fonts
 ```
 
 ## Performance and limits
@@ -337,26 +345,26 @@ The root application handles window events, commands and desktop interaction. Th
 
 | Crate | Responsibility |
 |---|---|
-| ember-bidi | Bidirectional paragraph resolution and reversible visual columns |
-| ember-access | On-demand terminal text, selection and AT-SPI controls |
-| ember-text | Grapheme boundaries, presentation selectors and widths |
-| ember-color | COLR glyph outlines, palettes and rasterization |
-| ember-macos | Safe wrappers for the AppKit, Carbon, libproc and kqueue calls used on macOS |
-| ember-desktop | Desktop color preference, global shortcuts, notification delivery and the quick terminal control socket |
-| ember-restore | Validated session snapshots and autosave ownership |
-| ember-wallpaper | Bounded local PNG and JPEG decoding for window backgrounds |
-| ember-graphics | Kitty and Sixel decoding, animation, placement and quotas |
-| ember-scan | Handwritten x86-64 and AArch64 control-byte scanning |
-| ember-layout | Geometry, split tree, neighbor lookup, swaps |
-| ember-motion | Time-based cursor glide and redirection |
-| ember-settings | Interactive editor, draft and preview |
-| ember-copy | Selection movement, plain, HTML and VT reconstruction |
-| ember-config | TOML, profiles and shell discovery |
-| ember-theme | ANSI palette, true color and overrides |
-| ember-session | PTY worker, bounded input, event delivery |
-| ember-input | Key encoding, mouse reports and paste filtering |
-| ember-gpu | Shared Vulkan or Metal device, per-window glyph cache, rasterization, WGSL |
-| ember-paint | Viewport snapshots, cursor, selection, text decorations and borders |
+| hioke-bidi | Bidirectional paragraph resolution and reversible visual columns |
+| hioke-access | On-demand terminal text, selection and AT-SPI controls |
+| hioke-text | Grapheme boundaries, presentation selectors and widths |
+| hioke-color | COLR glyph outlines, palettes and rasterization |
+| hioke-macos | Safe wrappers for the AppKit, Carbon, libproc and kqueue calls used on macOS |
+| hioke-desktop | Desktop color preference, global shortcuts, notification delivery and the quick terminal control socket |
+| hioke-restore | Validated session snapshots and autosave ownership |
+| hioke-wallpaper | Bounded local PNG and JPEG decoding for window backgrounds |
+| hioke-graphics | Kitty and Sixel decoding, animation, placement and quotas |
+| hioke-scan | Handwritten x86-64 and AArch64 control-byte scanning |
+| hioke-layout | Geometry, split tree, neighbor lookup, swaps |
+| hioke-motion | Time-based cursor glide and redirection |
+| hioke-settings | Interactive editor, draft and preview |
+| hioke-copy | Selection movement, plain, HTML and VT reconstruction |
+| hioke-config | TOML, profiles and shell discovery |
+| hioke-theme | ANSI palette, true color and overrides |
+| hioke-session | PTY worker, bounded input, event delivery |
+| hioke-input | Key encoding, mouse reports and paste filtering |
+| hioke-gpu | Shared Vulkan or Metal device, per-window glyph cache, rasterization, WGSL |
+| hioke-paint | Viewport snapshots, cursor, selection, text decorations and borders |
 
 ```sh
 cargo build --locked
@@ -364,18 +372,33 @@ cargo test --workspace --release --locked
 cargo test --workspace --release --locked --no-default-features
 cargo clippy --workspace --all-targets --release --locked -- -D warnings
 cargo fmt --all --check
-cargo test -p ember-scan --release
+cargo test -p hioke-scan --release
 ```
 
-The default simd feature enables the handwritten scanner and simdutf8. Disabling default features uses the portable scanner and standard UTF-8 validation. Dependencies such as memchr may still use SIMD. The CPU scanner uses checked dispatch and unaligned loads from fixed-size slices. All other Ember crates forbid unsafe Rust. Third-party dependencies and the adapted upstream libraries have their own unsafe code.
+The default simd feature enables the handwritten scanner and simdutf8. Disabling default features uses the portable scanner and standard UTF-8 validation. Dependencies such as memchr may still use SIMD. The CPU scanner uses checked dispatch and unaligned loads from fixed-size slices. All other Hioke crates forbid unsafe Rust. Third-party dependencies and the adapted upstream libraries have their own unsafe code.
+
+### Documentation website
+
+[Hioke documentation](https://countradooku.github.io/hioke/) is a static site served from `docs/`. The interactive landscape runs in a browser using WebGL 2, with a static canvas fallback. Its command prompt is an illustration. The gallery shows real Linux windows. Select Dusk, Night or Dawn to change the scene, or pause it in the title bar. The guide supports Ctrl+K or Cmd+K to search.
+
+After changing a guide, the action map, the example config or performance notes, regenerate the handbook and search index from the repository root. Commit both generated files with your changes.
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install mistune==3.1.3
+.venv/bin/python tools/build-docs.py
+python3 -m http.server 8000 --bind 127.0.0.1 --directory docs
+```
+
+Open [the local preview](http://127.0.0.1:8000/). The website uses [Adwaita Sans](docs/assets/Adwaita-LICENSE.txt) under the SIL Open Font License.
 
 ## Origins and licenses
 
-Original Ember files use the MIT license. [Theme notices](THEMES.txt) cover palette sources and attribution. The local patches in vendor/ are needed to reproduce this build. The Cargo manifests omit upstream examples or external fixture targets which are outside this source package.
+Original Hioke files use the MIT license. [Theme notices](THEMES.txt) cover palette sources and attribution. The local patches in vendor/ are needed to reproduce this build. The Cargo manifests omit upstream examples or external fixture targets which are outside this source package.
 
-- [Alacritty terminal 0.26.0](https://crates.io/crates/alacritty_terminal/0.26.0) is Apache-2.0. Ember adds batched row writes, grapheme width handling, caps on retained text, query-time color snapshots, graphics placement and mode handling, keyboard stack handling, asynchronous cleanup of closed PTYs, signal cleanup on failed process startup, checked account lookup and exit status collection for held commands.
+- [Alacritty terminal 0.26.0](https://crates.io/crates/alacritty_terminal/0.26.0) is Apache-2.0. Hioke adds batched row writes, grapheme width handling, caps on retained text, query-time color snapshots, graphics placement and mode handling, keyboard stack handling, asynchronous cleanup of closed PTYs, signal cleanup on failed process startup, checked account lookup and exit status collection for held commands.
 - [Alacritty 0.17.0](https://crates.io/crates/alacritty/0.17.0) supplies the adapted Apache-2.0 keyboard sequence builder in crates/input/src/keyboard.rs. See [the Apache license](vendor/alacritty_terminal/LICENSE-APACHE).
-- [winit 0.30.13](vendor/winit/EMBER.md) includes local Wayland layer-shell support X11 frame corrections with XCB Vulkan presentation, and macOS keyboard and borderless window fixes under the Apache-2.0 license.
-- [VTE 0.15.0](https://crates.io/crates/vte/0.15.0) is licensed under MIT or Apache-2.0. Ember adds span dispatch, control handling across partial reads, bounded OSC input, Kitty and Sixel parsing, and optional fast scanning and validation.
-- [ELYTerminal](https://github.com/ELY-Open-Source/ELYTerminal) informed the profile picker, pane navigation and background batching. Its [cursor glide](https://github.com/ELY-Open-Source/ELYTerminal/blob/d529b4b627ce6d8e0fcce721ee2cd969f8e0faf4/src/term/view/glide.rs) inspired the 90 ms easing. These features were implemented independently in Ember.
+- [winit 0.30.13](vendor/winit/HIOKE.md) includes local Wayland layer-shell support X11 frame corrections with XCB Vulkan presentation, and macOS keyboard and borderless window fixes under the Apache-2.0 license.
+- [VTE 0.15.0](https://crates.io/crates/vte/0.15.0) is licensed under MIT or Apache-2.0. Hioke adds span dispatch, control handling across partial reads, bounded OSC input, Kitty and Sixel parsing, and optional fast scanning and validation.
+- [ELYTerminal](https://github.com/ELY-Open-Source/ELYTerminal) informed the profile picker, pane navigation and background batching. Its [cursor glide](https://github.com/ELY-Open-Source/ELYTerminal/blob/d529b4b627ce6d8e0fcce721ee2cd969f8e0faf4/src/term/view/glide.rs) inspired the 90 ms easing. These features were implemented independently in Hioke.
 - [Third-party notices](THIRD-PARTY.txt) accompany the build. Ghostty was used for comparison and its [theme collection](https://ghostty.org/docs/features/theme) supplied 819 color sets. The Ghostty executable is outside this distribution.

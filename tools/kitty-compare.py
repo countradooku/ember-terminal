@@ -52,7 +52,7 @@ def probe(client, log):
     log.write_text(json.dumps(result, indent=2))
 
 
-def compare(ember, ghostty, client):
+def compare(hioke, ghostty, client):
     with tempfile.TemporaryDirectory() as tmp:
         base = Path(tmp)
         local = base / "local.toml"
@@ -60,8 +60,8 @@ def compare(ember, ghostty, client):
         programs = {
             "ghostty": [ghostty, "--config-default-files=false", "--gtk-single-instance=false",
                         "--abnormal-command-exit-runtime=0", "--shell-integration=none"],
-            "ember": [ember, "--no-config"],
-            "ember-local": [ember, "--config", local],
+            "hioke": [hioke, "--no-config"],
+            "hioke-local": [hioke, "--config", local],
         }
         for name, cmd in programs.items():
             dest = base / (name + ".json")
@@ -71,8 +71,8 @@ def compare(ember, ghostty, client):
             if "error" in result:
                 raise RuntimeError(result["error"])
             print(name, json.dumps(result), flush=True)
-            if name.startswith("ember"):
-                assert result["detection"] == ("stream" if name == "ember" else "memory")
+            if name.startswith("hioke"):
+                assert result["detection"] == ("stream" if name == "hioke" else "memory")
                 assert not result["seek"] and "ENOENT" in result["missing"]
                 assert all(",r=2;OK" in result[k] for k in ("frame", "edit"))
                 for key in result.keys() - {"detection", "missing", "seek"}:

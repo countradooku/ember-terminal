@@ -197,7 +197,7 @@ impl Settings {
         let s: Self = toml::from_str(
             &std::fs::read_to_string(&p).with_context(|| format!("read {}", p.display()))?,
         )
-        .context("invalid Ember configuration")?;
+        .context("invalid Hioke configuration")?;
         ensure!(
             (1.0..=2.0).contains(&s.line_height),
             "line_height must be 1–2"
@@ -424,7 +424,17 @@ impl Settings {
             .filter(|p| !p.is_empty())
             .map(PathBuf::from)
             .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))
-            .map(|p| p.join("ember/config.toml"))
+            .map(|root| {
+                let current = root.join("hioke/config.toml");
+                let previous = root.join("ember/config.toml");
+                // Keep the original file and its comments on upgrade. Never shadow
+                // an inaccessible Hioke configuration with another shell command.
+                if matches!(current.try_exists(), Ok(false)) && previous.is_file() {
+                    previous
+                } else {
+                    current
+                }
+            })
     }
     /// Update only changed keys, leaving comments and profiles intact.
     pub fn save(&self, path: &std::path::Path, original: &Settings) -> Result<()> {
@@ -440,7 +450,7 @@ impl Settings {
             let text = fs::read_to_string(&path)?;
             ensure!(
                 toml::from_str::<Self>(&text)? == *original,
-                "Config changed on disk. Reopen Ember to load it."
+                "Config changed on disk. Reopen Hioke to load it."
             );
             text.parse::<DocumentMut>()?
         } else {
@@ -472,7 +482,7 @@ impl Settings {
         let parent = path.parent().context("missing config directory")?;
         fs::create_dir_all(parent)?;
         let tmp = parent.join(format!(
-            ".ember-{}-{}.tmp",
+            ".hioke-{}-{}.tmp",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)?
@@ -501,7 +511,7 @@ mod tests {
     #[test]
     fn atomic_save_preserves_profiles_and_detects_conflicts() {
         let dir = std::env::temp_dir().join(format!(
-            "ember-save-{}-{}",
+            "hioke-save-{}-{}",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)

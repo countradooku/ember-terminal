@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run as an Ember child with a new log path. Clears the viewport.
+"""Run as an Hioke child with a new log path. Clears the viewport.
 
 Fill the 32 MiB screen budget with 128 frames, check the next frame fails,
 play a few frames, then delete and repeat. RSS is sampled after deletion.

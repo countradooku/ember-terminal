@@ -1,4 +1,4 @@
-# Copy to ~/.config/ember/config.toml or pass --config FILE.
+# Copy to ~/.config/hioke/config.toml or pass --config FILE.
 font = "Hack"
 background_opacity = 100 # percent, minimum 10
 # light_theme = "Daylight"

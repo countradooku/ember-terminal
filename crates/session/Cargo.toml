@@ -1,16 +1,16 @@
 [package]
-name = "ember-session"
+name = "hioke-session"
 version.workspace = true
 edition.workspace = true
 license = "MIT"
 
 [dependencies]
 alacritty_terminal.workspace = true
-ember-config.workspace = true
-ember-layout.workspace = true
-ember-theme.workspace = true
+hioke-config.workspace = true
+hioke-layout.workspace = true
+hioke-theme.workspace = true
 anyhow.workspace = true
 rustix.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
-ember-macos.workspace = true
+hioke-macos.workspace = true

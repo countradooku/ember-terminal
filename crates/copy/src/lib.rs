@@ -12,8 +12,8 @@ use alacritty_terminal::{
     },
 };
 use anyhow::{Result, ensure};
-use ember_config::CopyFormat;
-use ember_theme::{Theme, dim};
+use hioke_config::CopyFormat;
+use hioke_theme::{Theme, dim};
 use std::fmt::Write;
 
 mod adjust;

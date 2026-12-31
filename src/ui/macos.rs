@@ -1,7 +1,7 @@
 //! Command shortcuts, the menu bar and Option-key text. One table supplies
 //! the shortcuts, their labels in the palette and those in the menus.
 use super::*;
-use ember_macos::menu::{self, Item, Menu, System};
+use hioke_macos::menu::{self, Item, Menu, System};
 use winit::{
     event::Modifiers,
     keyboard::{KeyLocation, ModifiersKeyState},
@@ -255,12 +255,12 @@ enum Choice {
     Guide,
     Quit,
 }
-const GUIDE: &str = "https://github.com/countradooku/ember-terminal/blob/main/GUIDE.md";
+const GUIDE: &str = "https://github.com/countradooku/hioke/blob/main/GUIDE.md";
 const BAR: &[(&str, &[Entry])] = &[
     (
-        "Ember",
+        "Hioke",
         &[
-            Entry::System("About Ember", System::About),
+            Entry::System("About Hioke", System::About),
             Entry::Line,
             Entry::Run("Settings…", Preferences),
             Entry::Run("Open Configuration File", OpenConfig),
@@ -268,11 +268,11 @@ const BAR: &[(&str, &[Entry])] = &[
             Entry::Line,
             Entry::System("Services", System::Services),
             Entry::Line,
-            Entry::System("Hide Ember", System::Hide),
+            Entry::System("Hide Hioke", System::Hide),
             Entry::System("Hide Others", System::HideOthers),
             Entry::System("Show All", System::ShowAll),
             Entry::Line,
-            Entry::Other("Quit Ember", "Cmd Q", Choice::Quit),
+            Entry::Other("Quit Hioke", "Cmd Q", Choice::Quit),
         ],
     ),
     (
@@ -350,7 +350,7 @@ const BAR: &[(&str, &[Entry])] = &[
     ),
     (
         "Help",
-        &[Entry::Other("Ember User Guide", "", Choice::Guide)],
+        &[Entry::Other("Hioke User Guide", "", Choice::Guide)],
     ),
 ];
 enum Entry {

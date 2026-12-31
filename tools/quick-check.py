@@ -11,7 +11,7 @@ def child():
     while not Path('stop').exists():
         if Path('probe').exists():
             Path('probe').unlink()
-            os.write(1, b'\r\n\033[36mEmber\033[0m   quick terminal    \033[6n')
+            os.write(1, b'\r\n\033[36mHioke\033[0m   quick terminal    \033[6n')
             data=b''
             while not re.search(rb'\x1b\[\d+;\d+R', data):
                 if not select.select([0],[],[],3)[0]:
@@ -23,7 +23,7 @@ def child():
 def test(app, native, position, cycles, autohide):
     env=dict(os.environ)
     env.pop('DISPLAY' if native else 'WAYLAND_DISPLAY',None)
-    owner=f'ember-check-{os.getpid()}'
+    owner=f'hioke-check-{os.getpid()}'
     with tempfile.TemporaryDirectory() as d:
         base=Path(d)
         config=base/'settings.toml'

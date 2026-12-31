@@ -1,6 +1,6 @@
 """Display a Unicode sample. Clears the viewport."""
-print("\x1b]2;Text  /  Ember\x07\x1b[2J\x1b[H")
-print("  \x1b[1;36mEmber\x1b[0m    Font rendering   \x1b[90m/   Unicode\x1b[0m\n")
+print("\x1b]2;Text  /  Hioke\x07\x1b[2J\x1b[H")
+print("  \x1b[1;36mHioke\x1b[0m    Font rendering   \x1b[90m/   Unicode\x1b[0m\n")
 print("  \x1b[1mColor emoji\x1b[0m\n")
 for row in ["😃 🚀 🍎 👩🏾‍💻 🇷🇴 🌈 ❤️ 1️⃣ 👨‍👩‍👧‍👦","🥑 🫠 🐈 🐳 🔥 🧑‍🚀 🏳️‍🌈 💻 ⚡"]:
  print('  '+'   '.join(row.split())+'\n')

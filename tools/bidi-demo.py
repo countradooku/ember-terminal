@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Show mixed scripts and color spans. Enable Bidirectional text first. Clears the viewport."""
-print("\033[2J\033[H\033]2;Text layout   /   Ember\007")
-print("  \033[1;36mEmber\033[0m    Bidirectional text  \033[90m/   Linux\033[m\n")
+print("\033[2J\033[H\033]2;Text layout   /   Hioke\007")
+print("  \033[1;36mHioke\033[0m    Bidirectional text  \033[90m/   Linux\033[m\n")
 print("  \033[1mMixed scripts\033[m\n")
 print("  01    Hello שלום עולם (123)   /   مرحبا بالعالم")
 print("  02    Terminal العربية 123.45 لغة   /   סוף")

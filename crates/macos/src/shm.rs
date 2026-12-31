@@ -125,7 +125,7 @@ mod tests {
     use super::*;
     #[test]
     fn private_segments_only() {
-        let name = format!("ember-shm-{}", std::process::id());
+        let name = format!("hioke-shm-{}", std::process::id());
         create(&name, b"pixels", 0o600).unwrap();
         let segment = Segment::open_private(name.as_bytes()).unwrap();
         let mut out = [0; 4];

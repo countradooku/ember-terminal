@@ -13,7 +13,7 @@ enum Parameter<'a> {
     FontDelta(f32),
     Invoke(Action),
     Prompt(i32),
-    Adjust(ember_copy::Motion),
+    Adjust(hioke_copy::Motion),
     Navigate(bool),
     EndSearch,
     Inspector(bool),
@@ -79,7 +79,7 @@ impl<'a> Parameter<'a> {
                 _ => return None,
             }),
             "copy_to_clipboard" => Self::Invoke(Action::CopyAs(CopyFormat::parse(arg)?)),
-            "adjust_selection" => Self::Adjust(ember_copy::Motion::parse(arg)?),
+            "adjust_selection" => Self::Adjust(hioke_copy::Motion::parse(arg)?),
             "jump_to_prompt" => Self::Prompt(
                 arg.parse::<i32>()
                     .ok()
@@ -274,7 +274,7 @@ impl Ui {
             }
             Invoke(a) => self.action(a),
             Prompt(n) => self.prompt(n),
-            Adjust(motion) => ember_copy::adjust(&mut *self.active().term.lock(), motion),
+            Adjust(motion) => hioke_copy::adjust(&mut *self.active().term.lock(), motion),
             Navigate(forward) => {
                 if self.overlay == Overlay::Find {
                     self.find(true, forward, false)
@@ -437,11 +437,11 @@ fn has_prefix(map: &Table, prefix: &str) -> bool {
         .is_some_and(|(k, _)| k.starts_with(prefix))
 }
 pub(crate) fn validate_bindings(s: &Settings) -> Result<()> {
-    ember_desktop::shortcuts::validate(&s.global_shortcuts)?;
+    hioke_desktop::shortcuts::validate(&s.global_shortcuts)?;
     for theme in [&s.light_theme, &s.dark_theme] {
         ensure!(
             theme.is_empty()
-                || ember_settings::theme_names().any(|name| name.eq_ignore_ascii_case(theme)),
+                || hioke_settings::theme_names().any(|name| name.eq_ignore_ascii_case(theme)),
             "Unknown desktop theme {theme}"
         );
     }

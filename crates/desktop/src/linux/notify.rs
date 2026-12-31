@@ -123,9 +123,9 @@ impl Server {
     }
     fn deliver(&self, (pane, title, body): Message) -> Result<(), dbus::Error> {
         let heading = if title.is_empty() {
-            "Ember".to_owned()
+            "Hioke".to_owned()
         } else {
-            format!("Ember · {}", plain(&title))
+            format!("Hioke · {}", plain(&title))
         };
         let buttons = if self.actions {
             vec!["default", "Show terminal"]
@@ -139,7 +139,7 @@ impl Server {
             SERVICE,
             "Notify",
             (
-                "Ember",
+                "Hioke",
                 0u32,
                 "utilities-terminal",
                 heading,
@@ -193,7 +193,7 @@ fn run(rx: Receiver<Message>) {
             server.as_ref().unwrap().deliver(msg)
         };
         if let Err(e) = deliver() {
-            eprintln!("Ember · desktop notification unavailable: {e}");
+            eprintln!("Hioke · desktop notification unavailable: {e}");
             server = None;
         }
     }
@@ -202,7 +202,7 @@ pub fn send(pane: u64, title: &str, body: &str) {
     let sender = QUEUE.get_or_init(|| {
         let (tx, rx) = sync_channel::<Message>(1);
         std::thread::Builder::new()
-            .name("ember-notify".into())
+            .name("hioke-notify".into())
             .spawn(move || run(rx))
             .ok()
             .map(|_| tx)

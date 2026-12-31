@@ -218,7 +218,7 @@ if __name__ == "__main__":
     elif sys.argv[1] == "--inside":
         test(sys.argv[2], *sys.argv[3:])
     else:
-        with tempfile.TemporaryDirectory(prefix="ember clip ") as home:
+        with tempfile.TemporaryDirectory(prefix="hioke clip ") as home:
             env = dict(PATH=os.environ["PATH"], HOME=home, XDG_RUNTIME_DIR=home,
                        XDG_STATE_HOME=home, LANG="C.UTF-8", NO_AT_BRIDGE="1")
             if "VK_DRIVER_FILES" in os.environ:

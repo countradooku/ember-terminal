@@ -36,7 +36,7 @@ with tempfile.TemporaryDirectory() as tmp:
         process = subprocess.run(cmd, check=True, env=env, timeout=16,
                                  stderr=subprocess.PIPE, text=True)
         print(process.stderr.strip())
-        if args.expect_adapter and not any("Ember · Vulkan · " in line and args.expect_adapter in line
+        if args.expect_adapter and not any("Hioke · Vulkan · " in line and args.expect_adapter in line
                                            for line in process.stderr.splitlines()):
             raise RuntimeError(f"Expected Vulkan adapter containing {args.expect_adapter!r}")
         output = log.read_text()

@@ -1,6 +1,6 @@
 //! Opt-in desktop notifications through Notification Center. A click refers
 //! only to a live pane ID of this process.
-use ember_macos::notify as center;
+use hioke_macos::notify as center;
 use std::{
     process::{Command, Stdio},
     sync::Mutex,
@@ -17,10 +17,10 @@ pub fn on_click(send: impl Fn(u64, Option<String>) + Send + Sync + 'static) {
 // Alerts outlive the process, so an identifier from an earlier run must not
 // select an unrelated pane in this one.
 fn identifier(pane: u64) -> String {
-    format!("ember-{}-{pane}", std::process::id())
+    format!("hioke-{}-{pane}", std::process::id())
 }
 fn pane(id: &str) -> Option<u64> {
-    id.strip_prefix(&format!("ember-{}-", std::process::id()))?
+    id.strip_prefix(&format!("hioke-{}-", std::process::id()))?
         .parse()
         .ok()
 }
@@ -38,16 +38,16 @@ pub fn send(pane: u64, title: &str, body: &str) {
         *next = Some(now + Duration::from_secs(1));
     }
     let heading = if title.is_empty() {
-        "Ember".to_owned()
+        "Hioke".to_owned()
     } else {
-        format!("Ember · {title}")
+        format!("Hioke · {title}")
     };
     if center::available() {
         center::send(&identifier(pane), &heading, body, |e| {
-            eprintln!("Ember · desktop notification unavailable: {e}")
+            eprintln!("Hioke · desktop notification unavailable: {e}")
         });
     } else if let Err(e) = script(&heading, body) {
-        eprintln!("Ember · desktop notification unavailable: {e}")
+        eprintln!("Hioke · desktop notification unavailable: {e}")
     }
 }
 /// Without an app bundle, Script Editor shows the alert and clicks go there.
@@ -78,7 +78,7 @@ mod tests {
     #[test]
     fn only_this_process_can_be_selected() {
         assert_eq!(pane(&identifier(77)), Some(77));
-        assert_eq!(pane("ember-0-77"), None);
+        assert_eq!(pane("hioke-0-77"), None);
         assert_eq!(pane("77"), None);
     }
 }

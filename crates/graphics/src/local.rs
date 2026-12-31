@@ -95,7 +95,7 @@ impl Local {
         let (root, relative) = self.location(medium, raw)?;
         #[cfg(target_os = "macos")]
         if medium == b's' {
-            return Ok(Source::Memory(ember_macos::shm::Segment::open_private(
+            return Ok(Source::Memory(hioke_macos::shm::Segment::open_private(
                 relative.as_os_str().as_bytes(),
             )?));
         }
@@ -173,7 +173,7 @@ enum Source {
         info: fs::Stat,
     },
     #[cfg(target_os = "macos")]
-    Memory(ember_macos::shm::Segment),
+    Memory(hioke_macos::shm::Segment),
 }
 impl Source {
     fn len(&self) -> Result<u64> {
@@ -248,8 +248,8 @@ mod tests {
     #[test]
     fn image_folder_stays_confined() {
         let base = std::env::temp_dir().canonicalize().unwrap();
-        let root = base.join(unique("ember-images-"));
-        let outside = base.join(unique("ember-outside-"));
+        let root = base.join(unique("hioke-images-"));
+        let outside = base.join(unique("hioke-outside-"));
         std::fs::create_dir(&root).unwrap();
         std::fs::write(&outside, [1, 2, 3]).unwrap();
         std::fs::write(root.join("a.rgb"), [9, 7, 8, 5, 4]).unwrap();
@@ -320,7 +320,7 @@ mod tests {
             ..Default::default()
         };
         let name = unique("icat-");
-        ember_macos::shm::create(&name, &[4, 5, 6], 0o600).unwrap();
+        hioke_macos::shm::create(&name, &[4, 5, 6], 0o600).unwrap();
         let path = PathBuf::from(format!("/{name}"));
         // The probe of `kitten icat` reports the length of its encoded name.
         let probe = Params {

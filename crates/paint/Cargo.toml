@@ -1,16 +1,16 @@
 [package]
-name = "ember-paint"
+name = "hioke-paint"
 version.workspace = true
 edition.workspace = true
 license = "MIT"
 
 [dependencies]
 alacritty_terminal.workspace = true
-ember-gpu.workspace = true
-ember-session.workspace = true
-ember-theme.workspace = true
-ember-motion.workspace = true
-ember-layout.workspace = true
-ember-graphics = {path="../graphics"}
+hioke-gpu.workspace = true
+hioke-session.workspace = true
+hioke-theme.workspace = true
+hioke-motion.workspace = true
+hioke-layout.workspace = true
+hioke-graphics = {path="../graphics"}
 unicode-script = "0.5.9"
-ember-bidi = {path="../bidi"}
+hioke-bidi = {path="../bidi"}

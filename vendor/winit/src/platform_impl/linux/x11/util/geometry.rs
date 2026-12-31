@@ -207,7 +207,7 @@ impl XConnection {
             // Mutter/Muffin/Budgie and Marco preserve their decorated frame extents when
             // decorations are disabled, but since the window becomes un-nested, it's easy to
             // catch.
-            // Ember: KWin on XWayland supplies real server decorations without
+            // Hioke: KWin on XWayland supplies real server decorations without
             // reparenting. Discarding these moves restored windows down each time.
             if !nested && !super::wm_name_is_one_of(&["KWin"]) {
                 frame_extents = FrameExtents::new(0, 0, 0, 0);

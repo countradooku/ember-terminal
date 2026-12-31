@@ -1,4 +1,4 @@
-//! Every unsafe macOS call Ember makes lives here. The other crates forbid
+//! Every unsafe macOS call Hioke makes lives here. The other crates forbid
 //! unsafe code and see only the checked functions below.
 #![cfg(target_os = "macos")]
 #![deny(unsafe_op_in_unsafe_fn)]

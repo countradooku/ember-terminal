@@ -1,5 +1,5 @@
 //! XDG GlobalShortcuts v1. One owner per login bus, with automatic handoff
-//! between normal Ember processes. No keyboard grabs or raw input listeners.
+//! between normal Hioke processes. No keyboard grabs or raw input listeners.
 use super::{PATH, SERVICE, Watch, activation, service_owner};
 use crate::shortcuts::{Config, description, validate};
 use anyhow::{Context, Result, bail, ensure};
@@ -19,7 +19,7 @@ use std::{
 };
 
 const API: &str = "org.freedesktop.portal.GlobalShortcuts";
-const OWNER: &str = "org.ember.Terminal.GlobalShortcuts";
+const OWNER: &str = "org.hioke.Terminal.GlobalShortcuts";
 const WAIT: Duration = Duration::from_millis(500);
 type Shortcut = (String, PropMap);
 type Dispatch = Box<dyn Fn(String, Option<String>) + Send>;
@@ -30,12 +30,12 @@ pub fn start(
     let flag = Arc::new(AtomicBool::new(false));
     let watch = Watch(flag.clone());
     std::thread::Builder::new()
-        .name("ember-global".into())
+        .name("hioke-global".into())
         .spawn(move || {
             if let Err(e) = listen(&flag, map, Box::new(dispatch))
                 && !flag.load(Ordering::Acquire)
             {
-                eprintln!("Ember · global shortcuts unavailable: {e:#}");
+                eprintln!("Hioke · global shortcuts unavailable: {e:#}");
             }
         })?;
     Ok(watch)
@@ -80,7 +80,7 @@ impl Portal<'_> {
         } else {
             options.insert(
                 "session_handle_token".into(),
-                Variant(Box::new("ember".to_string())),
+                Variant(Box::new("hioke".to_string())),
             );
             remote.method_call(API, method, (options,))?
         };
@@ -208,7 +208,7 @@ fn listen(stop: &AtomicBool, map: Config, dispatch: Dispatch) -> Result<()> {
         .filter(|id| map.contains_key(id))
         .collect();
     if allowed.lock().unwrap().is_empty() {
-        eprintln!("Ember · no shortcuts granted by the desktop")
+        eprintln!("Hioke · no shortcuts granted by the desktop")
     }
     while !stop.load(Ordering::Acquire) {
         if closed.load(Ordering::Acquire) {

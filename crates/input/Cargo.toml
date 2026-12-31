@@ -1,5 +1,5 @@
 [package]
-name = "ember-input"
+name = "hioke-input"
 version.workspace = true
 edition.workspace = true
 license = "MIT AND Apache-2.0"

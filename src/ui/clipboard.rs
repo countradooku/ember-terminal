@@ -1,6 +1,6 @@
 use super::*;
-use ember_config::CopyFormat;
-use ember_copy::{Contents, Source};
+use hioke_config::CopyFormat;
+use hioke_copy::{Contents, Source};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum AfterExport {
     Save,
@@ -11,7 +11,7 @@ pub(super) enum AfterExport {
 
 impl Ui {
     pub(super) fn selected_plain(&self) -> Result<Option<String>> {
-        Ok(ember_copy::extract(
+        Ok(hioke_copy::extract(
             &*self.active().term.lock(),
             &self.theme,
             Source::Selection,
@@ -25,7 +25,7 @@ impl Ui {
         primary: bool,
         clipboard: bool,
     ) -> bool {
-        let result = ember_copy::extract(
+        let result = hioke_copy::extract(
             &*self.active().term.lock(),
             &self.theme,
             Source::Selection,
@@ -76,7 +76,7 @@ impl Ui {
             ExportSelection => Source::Selection,
             _ => Source::History,
         };
-        let text = ember_copy::extract(
+        let text = hioke_copy::extract(
             &*self.active().term.lock(),
             &self.theme,
             source,
@@ -85,7 +85,7 @@ impl Ui {
         .filter(|s| !s.plain.is_empty())
         .ok_or_else(|| anyhow::anyhow!("No text to export"))?
         .plain;
-        let path = ember_restore::path(false)?.with_file_name(format!(
+        let path = hioke_restore::path(false)?.with_file_name(format!(
             "export-{}.txt",
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)?

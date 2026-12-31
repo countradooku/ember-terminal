@@ -7,13 +7,13 @@ use std::{os::fd::OwnedFd, path::PathBuf};
 mod system {
     use super::*;
     pub fn cwd(pid: u32) -> Option<PathBuf> {
-        ember_macos::process::cwd(pid)
+        hioke_macos::process::cwd(pid)
     }
     pub fn exit_watch(pid: u32) -> Option<OwnedFd> {
-        ember_macos::process::exit_watch(pid).ok()
+        hioke_macos::process::exit_watch(pid).ok()
     }
     pub fn program(pid: u32) -> Option<String> {
-        ember_macos::process::foreground(pid)
+        hioke_macos::process::foreground(pid)
     }
     /// macOS terminals start login shells. Homebrew and others set PATH in
     /// profile files, and apps opened from Finder inherit only a minimal one.
@@ -26,7 +26,7 @@ mod system {
     pub fn prepare(options: &mut Options) {
         let unset = |name| std::env::var_os(name).is_none_or(|v| v.is_empty());
         if ["LC_ALL", "LC_CTYPE", "LANG"].into_iter().all(unset) {
-            options.env.insert("LANG".into(), ember_macos::locale());
+            options.env.insert("LANG".into(), hioke_macos::locale());
         }
         // Finder starts apps in the root directory.
         if options.working_directory.is_none()

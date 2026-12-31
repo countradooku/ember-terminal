@@ -45,7 +45,7 @@ def virtual(out):
         if os.environ.get('TMUX'):
             command=b'\033Ptmux;'+command.replace(b'\033',b'\033\033')+b'\033\\'
         out.write(command)
-    out.write(b'\033[2J\033[H\033[2;4H\033[1;36mEmber\033[0m    Kitty graphics   /   Unicode placeholders')
+    out.write(b'\033[2J\033[H\033[2;4H\033[1;36mHioke\033[0m    Kitty graphics   /   Unicode placeholders')
     out.write(b'\033[4;4HFull image\033[4;44HText cutout')
     for command in kitty("U=1,c=34,r=10,p=3"):
         send(command)
@@ -77,7 +77,7 @@ if __name__=='__main__':
     def at(y, x=0):
         return f'\x1b[{top+y};{left+x}H'.encode()
     out.write(b'\x1b[2J\x1b[H\x1b]2;Graphics\x07')
-    out.write(at(0)+b'\x1b[1;36mEmber\x1b[0m    Inline graphics   \x1b[90m/   352 x 192 px\x1b[0m')
+    out.write(at(0)+b'\x1b[1;36mHioke\x1b[0m    Inline graphics   \x1b[90m/   352 x 192 px\x1b[0m')
     out.write(at(2)+b'\x1b[1mKitty   \x1b[0;90mPNG  /  direct transfer\x1b[0m')
     out.write(at(2,40)+b'\x1b[1mSixel   \x1b[0;90m16 colors\x1b[0m')
     out.write(at(4)+b''.join(kitty())+at(4,40)+b''.join(sixel()))

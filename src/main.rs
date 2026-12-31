@@ -1,19 +1,19 @@
 #![forbid(unsafe_code)]
-use ember_config::Settings;
-use ember_gpu as gpu;
-use ember_session as session;
+use hioke_config::Settings;
+use hioke_gpu as gpu;
+use hioke_session as session;
 mod ui;
 use anyhow::{Context, Result, bail, ensure};
-use ember_desktop::quick::{Owner, Visibility};
-impl From<ember_access::Event> for AppEvent {
-    fn from(e: ember_access::Event) -> Self {
+use hioke_desktop::quick::{Owner, Visibility};
+impl From<hioke_access::Event> for AppEvent {
+    fn from(e: hioke_access::Event) -> Self {
         Self::Access(Box::new(e))
     }
 }
 enum AppEvent {
     Global(u64, String, Option<String>),
     Notification(u64, Option<String>),
-    Access(Box<ember_access::Event>),
+    Access(Box<hioke_access::Event>),
     Quick(Visibility),
     #[cfg(target_os = "macos")]
     Menu(usize),
@@ -43,7 +43,7 @@ impl Args {
         let mut fresh = false;
         let mut hold = false;
         let mut quick = None;
-        let mut class = "ember".to_string();
+        let mut class = "hioke".to_string();
         let mut title = String::new();
         let mut list = None;
         let mut command = Vec::new();
@@ -96,12 +96,12 @@ impl Args {
                         "Ctrl+, opens Settings. Ctrl+Shift+P opens the command palette."
                     };
                     println!(
-                        "Ember • A Vulkan and Metal terminal for Linux and macOS\nember [--fresh] [--quick-terminal[=show|hide|toggle]] [--config FILE | --no-config] [--grid COLSxROWS] [--class ID] [--title TITLE] [--hold] [-d DIR] [-e PROGRAM [ARG ...]]\nember [--config FILE] --check-config | --list-actions | --list-shells | --list-themes | --list-fonts\n{keys}"
+                        "Hioke • A Vulkan and Metal terminal for Linux and macOS\nhioke [--fresh] [--quick-terminal[=show|hide|toggle]] [--config FILE | --no-config] [--grid COLSxROWS] [--class ID] [--title TITLE] [--hold] [-d DIR] [-e PROGRAM [ARG ...]]\nhioke [--config FILE] --check-config | --list-actions | --list-shells | --list-themes | --list-fonts\n{keys}"
                     );
                     std::process::exit(0)
                 }
                 "-V" | "--version" => {
-                    println!("Ember {}", env!("CARGO_PKG_VERSION"));
+                    println!("Hioke {}", env!("CARGO_PKG_VERSION"));
                     std::process::exit(0)
                 }
                 _ => bail!("unknown option {a} (see --help)"),
@@ -139,7 +139,7 @@ impl Args {
                     }
                 }
                 _ => {
-                    for name in ember_settings::theme_names() {
+                    for name in hioke_settings::theme_names() {
                         if writeln!(out, "{name}").is_err() {
                             break;
                         }
@@ -182,7 +182,7 @@ impl Args {
 }
 fn main() -> Result<()> {
     #[cfg(target_os = "macos")]
-    ember_macos::process::follow_bundle_link();
+    hioke_macos::process::follow_bundle_link();
     let args = Args::parse()?;
     let _owner = if let Some(request) = args.quick {
         let Some(owner) = Owner::acquire(
@@ -201,7 +201,7 @@ fn main() -> Result<()> {
     #[cfg(target_os = "macos")]
     {
         use winit::platform::macos::{ActivationPolicy, EventLoopBuilderExtMacOS};
-        ember_macos::repeat_held_keys();
+        hioke_macos::repeat_held_keys();
         builder.with_default_menu(false);
         // The panel is a separate process without a Dock icon of its own.
         builder.with_activation_policy(if args.quick.is_some() {

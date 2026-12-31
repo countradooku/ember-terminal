@@ -1,4 +1,4 @@
-Ember Linux x86-64 build dependencies
+Hioke Linux x86-64 build dependencies
 
 See vendor/ for locally modified crates. The keyboard encoder in crates/input/src/keyboard.rs is adapted from Alacritty 0.17.0, Apache-2.0.
 

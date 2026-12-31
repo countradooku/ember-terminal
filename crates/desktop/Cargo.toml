@@ -1,5 +1,5 @@
 [package]
-name="ember-desktop"
+name="hioke-desktop"
 version.workspace=true
 edition.workspace=true
 license="MIT"
@@ -11,4 +11,4 @@ rustix={workspace=true,features=["fs"]}
 dbus = {version="0.9", features=["vendored"]}
 
 [target.'cfg(target_os = "macos")'.dependencies]
-ember-macos.workspace = true
+hioke-macos.workspace = true

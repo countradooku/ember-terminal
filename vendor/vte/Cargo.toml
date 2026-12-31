@@ -42,7 +42,7 @@ license = "Apache-2.0 OR MIT"
 repository = "https://github.com/alacritty/vte"
 
 [features]
-ember-simd = ["dep:ember-scan", "dep:simdutf8"]
+hioke-simd = ["dep:hioke-scan", "dep:simdutf8"]
 ansi = [
     "log",
     "cursor-icon",
@@ -88,6 +88,6 @@ version = "0.1.5"
 features = ["aarch64_neon"]
 optional = true
 
-[dependencies.ember-scan]
+[dependencies.hioke-scan]
 path = "../../crates/scan"
 optional = true

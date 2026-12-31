@@ -28,7 +28,7 @@ with tempfile.TemporaryDirectory() as d:
     config=base/"config.toml"
     shell=[sys.executable,"-I",str(Path(__file__).resolve()),"child"]
     config.write_text(f"restore_session=true\nshell={json.dumps(shell)}\n")
-    session=base/"ember/last.toml"
+    session=base/"hioke/last.toml"
     def run(*extra):
         (base/"dims").unlink(missing_ok=True)
         subprocess.run([opt.binary.resolve(),"--config",config,*extra],env=env,check=True,timeout=10)

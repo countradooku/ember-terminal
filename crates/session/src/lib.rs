@@ -9,8 +9,8 @@ use alacritty_terminal::{
     vte::ansi::{CursorShape, CursorStyle, Processor},
 };
 use anyhow::Result;
-use ember_config::Settings;
-use ember_layout::{Metrics, Rect};
+use hioke_config::Settings;
+use hioke_layout::{Metrics, Rect};
 use rustix::event::{PollFd, PollFlags, poll};
 use std::{
     collections::VecDeque,
@@ -40,7 +40,7 @@ pub struct Listener {
     output: Arc<AtomicU64>,
     inbox: Arc<Mutex<Inbox>>,
     reply: Arc<AtomicBool>,
-    theme: Arc<Mutex<ember_theme::Theme>>,
+    theme: Arc<Mutex<hioke_theme::Theme>>,
 }
 impl EventListener for Listener {
     fn send_event(&self, e: Event) {
@@ -53,7 +53,7 @@ impl EventListener for Listener {
                     .lock()
                     .unwrap()
                     .index(&Default::default(), *index);
-                self.send_event(Event::PtyWrite(format(ember_theme::rgb(color))));
+                self.send_event(Event::PtyWrite(format(hioke_theme::rgb(color))));
                 return;
             }
             Event::PtyWrite(text) => {
@@ -178,7 +178,7 @@ impl Pane {
         proxy: Sink,
         size: WindowSize,
         settings: &Settings,
-        theme: &ember_theme::Theme,
+        theme: &hioke_theme::Theme,
         cwd: Option<PathBuf>,
         args: &[String],
     ) -> Result<Self> {
@@ -213,7 +213,7 @@ impl Pane {
         for (k, v) in [
             ("TERM", "xterm-256color"),
             ("COLORTERM", "truecolor"),
-            ("TERM_PROGRAM", "Ember"),
+            ("TERM_PROGRAM", "Hioke"),
             ("TERM_PROGRAM_VERSION", env!("CARGO_PKG_VERSION")),
         ] {
             options.env.insert(k.into(), v.into());
@@ -221,7 +221,7 @@ impl Pane {
         process::prepare(&mut options);
         let hooks = if args.is_empty() && settings.shell_integration {
             hooks::Hooks::setup(&mut options, cmd).unwrap_or_else(|e| {
-                eprintln!("Ember · shell hooks unavailable: {e}");
+                eprintln!("Hioke · shell hooks unavailable: {e}");
                 None
             })
         } else {
@@ -342,7 +342,7 @@ impl Pane {
     fn notify(&self) {
         let _ = (&self.wake).write(&[1]);
     }
-    pub fn apply_settings(&mut self, s: &Settings, theme: &ember_theme::Theme) {
+    pub fn apply_settings(&mut self, s: &Settings, theme: &hioke_theme::Theme) {
         self.trust_osc7 = s.trust_osc7;
         if !self.trust_osc7 {
             self.reported_dir = None
@@ -362,7 +362,7 @@ impl Pane {
         drop(t);
         self.apply_theme(theme);
     }
-    pub fn apply_theme(&self, theme: &ember_theme::Theme) {
+    pub fn apply_theme(&self, theme: &hioke_theme::Theme) {
         let dark = theme.dark();
         let mut t = self.term.lock();
         *self.listener.theme.lock().unwrap() = theme.clone();

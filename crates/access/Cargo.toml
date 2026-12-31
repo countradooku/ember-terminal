@@ -1,5 +1,5 @@
 [package]
-name = "ember-access"
+name = "hioke-access"
 version.workspace = true
 edition.workspace = true
 license = "MIT"
@@ -8,7 +8,7 @@ license = "MIT"
 accesskit = "0.25.2"
 accesskit_winit = "0.34.3"
 alacritty_terminal.workspace = true
-ember-layout.workspace = true
+hioke-layout.workspace = true
 winit.workspace = true
-ember-bidi = {path="../bidi"}
-ember-text = { path = "../text" }
+hioke-bidi = {path="../bidi"}
+hioke-text = { path = "../text" }

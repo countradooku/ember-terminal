@@ -3,8 +3,8 @@
 //! retains its current selection and releases it on change or close.
 use super::{MAX_QUADS, Quad, Renderer};
 use anyhow::{Result, ensure};
-use ember_config::Settings;
-use ember_layout::Rect;
+use hioke_config::Settings;
+use hioke_layout::Rect;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -34,7 +34,7 @@ struct Entry {
 }
 impl Entry {
     fn load(&self, device: &w::Device, queue: &w::Queue) -> Result<Photo> {
-        let img = ember_wallpaper::read(&self.path)?;
+        let img = hioke_wallpaper::read(&self.path)?;
         let limit = device.limits().max_texture_dimension_2d;
         ensure!(
             img.width.max(img.height) <= limit,
@@ -91,7 +91,7 @@ impl Loader {
             let device = device.clone();
             let queue = queue.clone();
             std::thread::Builder::new()
-                .name("ember-wallpaper".into())
+                .name("hioke-wallpaper".into())
                 .spawn(move || {
                     while let Ok(weak) = rx.recv() {
                         let Some(entry) = weak.upgrade() else {
@@ -99,7 +99,7 @@ impl Loader {
                         };
                         let photo = entry.load(&device, &queue).map_err(|e| format!("{e}"));
                         if let Err(e) = &photo {
-                            eprintln!("Ember · Background image: {e}");
+                            eprintln!("Hioke · Background image: {e}");
                         }
                         let _ = entry.photo.set(photo);
                         let pending = std::mem::take(&mut *entry.windows.lock().unwrap());
@@ -232,7 +232,7 @@ impl Renderer {
             l.group = None;
             return;
         }
-        l.style = ember_wallpaper::style(s);
+        l.style = hioke_wallpaper::style(s);
         let mut loader = l.cache.0.borrow_mut();
         if l.entry.as_ref().is_none_or(|e| {
             e.path != s.background_image

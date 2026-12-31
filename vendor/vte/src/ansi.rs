@@ -507,7 +507,7 @@ pub trait Handler {
     #[inline]
     fn control(&mut self, _code: Control<'_>) {}
 
-    // Ember: structured desktop hints, subject to UI policy.
+    // Hioke: structured desktop hints, subject to UI policy.
     fn report_directory(&mut self, _uri: &str) {}
     fn notify(&mut self, _title: String, _body: String) {}
     fn progress(&mut self, _state: u8, _value: Option<u8>) {}
@@ -517,11 +517,11 @@ pub trait Handler {
     fn report_cell_size(&mut self){}
     fn graphics_attribute(&mut self, _item:u16, _action:u16, _values:[u16;2]) {}
     fn image(&mut self, _kind:u8, _bytes:&[u8]) {}
-    /// Ember: accept an aligned slice of a large Kitty upload without displaying it.
+    /// Hioke: accept an aligned slice of a large Kitty upload without displaying it.
     fn kitty_part(&mut self, _first:bool, _bytes:&[u8])->bool {false}
     fn abort_kitty(&mut self) {}
     fn images_enabled(&self)->bool {false}
-    /// Ember: process a non-empty printable run.
+    /// Hioke: process a non-empty printable run.
     fn input_str(&mut self, text: &str) {
         for c in text.chars() { self.input(c); }
     }
@@ -1321,7 +1321,7 @@ where
 {
     #[inline]
     fn print_str(&mut self, text: &str) {
-        // Ember: REP still needs the final scalar of a batch.
+        // Hioke: REP still needs the final scalar of a batch.
         self.handler.input_str(text);
         self.state.preceding_char = text.chars().next_back();
     }
@@ -1352,7 +1352,7 @@ where
         self.handler.control(Control::Dcs(params, intermediates, action));
         if action=='q' && intermediates.is_empty() && !ignore && self.handler.images_enabled() {
             let transparent=params.iter().nth(1).and_then(|v|v.first())==Some(&1);
-            // Ember: preserve the DEC P1 vertical scale with the transparency bit.
+            // Hioke: preserve the DEC P1 vertical scale with the transparency bit.
             let scale = match params.iter().next().and_then(|v|v.first()).copied().unwrap_or(0) {
                 2 => 5, 3 | 4 => 3, 7..=9 => 1, _ => 2,
             };
@@ -1443,7 +1443,7 @@ where
         }
 
         match params[0] {
-            // Ember: reserve 9;4 for progress, including malformed reports.
+            // Hioke: reserve 9;4 for progress, including malformed reports.
             b"9" if params.get(1) == Some(&b"4".as_slice()) => {
                 if let Some(&[state @ b'0'..=b'4']) = params.get(2) {
                     let percent = match params.get(3) {

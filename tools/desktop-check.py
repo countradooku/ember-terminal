@@ -74,7 +74,7 @@ def run(binary):
                    variant("(ua{sv})", (code, result)))
         except Exception as exc:
             errors.append(exc)
-            invocation.return_dbus_error("org.ember.Error", "Bad request")
+            invocation.return_dbus_error("org.hioke.Error", "Bad request")
 
     for name, path, interface, methods in [
         (PORTAL, DESKTOP, SHORTCUTS, [("CreateSession", ["a{sv}"], "o"),
@@ -182,7 +182,7 @@ if __name__ == "__main__":
     elif sys.argv[1] == "--inside":
         run(sys.argv[2])
     else:
-        with tempfile.TemporaryDirectory(prefix="ember-desktop-") as home:
+        with tempfile.TemporaryDirectory(prefix="hioke-desktop-") as home:
             env = dict(PATH=os.environ["PATH"], HOME=home, XDG_RUNTIME_DIR=home,
                        XDG_STATE_HOME=home, LANG="C.UTF-8", NO_AT_BRIDGE="1")
             if "VK_DRIVER_FILES" in os.environ:

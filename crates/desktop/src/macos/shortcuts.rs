@@ -1,8 +1,8 @@
 //! Global shortcuts as Carbon hot keys. One owner per login session, with
-//! automatic handoff between normal Ember processes.
+//! automatic handoff between normal Hioke processes.
 use super::Watch;
 use crate::shortcuts::{Config, validate};
-use ember_macos::hotkey;
+use hioke_macos::hotkey;
 use std::{
     fs::TryLockError,
     io,
@@ -22,7 +22,7 @@ impl Drop for Registration {
         self.stop.store(true, Ordering::Release);
         let token = self.token;
         // Queued behind a registration that may still be on its way.
-        ember_macos::on_main(move || hotkey::unregister(token))
+        hioke_macos::on_main(move || hotkey::unregister(token))
     }
 }
 
@@ -36,11 +36,11 @@ pub fn start(
     let stop = Arc::new(AtomicBool::new(false));
     let path = crate::quick::runtime_dir()
         .map_err(io::Error::other)?
-        .join("ember-shortcuts.lock");
+        .join("hioke-shortcuts.lock");
     let lock = crate::quick::lock_file(&path)?;
     let flag = stop.clone();
     std::thread::Builder::new()
-        .name("ember-global".into())
+        .name("hioke-global".into())
         .spawn(move || {
             // Another instance owns the shortcuts until it exits.
             loop {
@@ -51,12 +51,12 @@ pub fn start(
                     Ok(()) => break,
                     Err(TryLockError::WouldBlock) => std::thread::sleep(Duration::from_millis(500)),
                     Err(TryLockError::Error(e)) => {
-                        eprintln!("Ember · global shortcuts unavailable: {e}");
+                        eprintln!("Hioke · global shortcuts unavailable: {e}");
                         return;
                     }
                 }
             }
-            ember_macos::on_main(move || {
+            hioke_macos::on_main(move || {
                 if !flag.load(Ordering::Acquire) {
                     register(token, &map, lock, dispatch)
                 }
@@ -82,7 +82,7 @@ fn register(
     for index in busy {
         let id = &names[index];
         eprintln!(
-            "Ember · global shortcut {} for {id} is already in use",
+            "Hioke · global shortcut {} for {id} is already in use",
             map[id]
         )
     }

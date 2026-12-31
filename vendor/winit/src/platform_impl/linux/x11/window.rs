@@ -1881,7 +1881,7 @@ impl UnownedWindow {
     #[cfg(feature = "rwh_06")]
     #[inline]
     pub fn raw_window_handle_rwh_06(&self) -> Result<rwh_06::RawWindowHandle, rwh_06::HandleError> {
-        // Ember presents through XCB, including on Vulkan ICDs without Xlib WSI.
+        // Hioke presents through XCB, including on Vulkan ICDs without Xlib WSI.
         let id = std::num::NonZeroU32::new(self.xwindow as u32)
             .ok_or(rwh_06::HandleError::Unavailable)?;
         let mut window_handle = rwh_06::XcbWindowHandle::new(id);

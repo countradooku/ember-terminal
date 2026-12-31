@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Check Kitty local transfers, child environments and exits on macOS.
-Opens Ember windows for a few seconds. Pass the ember binary.
+Opens Hioke windows for a few seconds. Pass the hioke binary.
 """
 import _posixshmem
 import base64
@@ -50,7 +50,7 @@ def exists(name):
 
 def test(root, enabled):
     tty.setraw(0)
-    assert os.environ["TERM_PROGRAM"] == "Ember" and "UTF-8" in os.environ["LANG"]
+    assert os.environ["TERM_PROGRAM"] == "Hioke" and "UTF-8" in os.environ["LANG"]
     answer = b"OK" if enabled else BAD
     folder = root / "images"
     folder.mkdir()
@@ -87,7 +87,7 @@ def test(root, enabled):
 
 
 def run(binary, enabled):
-    with tempfile.TemporaryDirectory(prefix="ember-") as directory:
+    with tempfile.TemporaryDirectory(prefix="hioke-") as directory:
         root = Path(directory).resolve()
         config = root / "config.toml"
         config.write_text("restore_session = false\n" + (

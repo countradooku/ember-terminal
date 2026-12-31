@@ -79,7 +79,7 @@ def workers():
 def wait(test, timeout=5):
     end = time.monotonic() + timeout
     while time.monotonic() < end:
-        assert app.poll() is None, "Ember exited early"
+        assert app.poll() is None, "Hioke exited early"
         try:
             if result := test():
                 return result
@@ -94,7 +94,7 @@ def send(window, text):
     press(window, 'Return')
 
 def group():
-    with (base/'ember/last.toml').open('rb') as f:
+    with (base/'hioke/last.toml').open('rb') as f:
         return tomllib.load(f)
 
 def start():
@@ -132,7 +132,7 @@ def setup():
         json.dumps(['/bin/bash','--noprofile','--rcfile',str(base/'startup'),'-i'])+
         '\n[bindings]\n'+''.join(f'"f{i}"="{name}"\n' for i,name in enumerate(commands,1)))
     (base/'startup').write_text(r"""unset HISTFILE
-PS1='\[\e[1;36m\]ember\[\e[0;33m\] ❯ \[\e[0m\]'
+PS1='\[\e[1;36m\]hioke\[\e[0;33m\] ❯ \[\e[0m\]'
 live() { python3 -I live.py; }
 """)
     (base/'live.py').write_text(r"""import os
@@ -168,7 +168,7 @@ def migrate():
     ping(second,'detached')
     screenshot(second,'detached')
     press(second,'F6')
-    output = wait(lambda:next((base/'ember').glob('export-*.txt'),None))
+    output = wait(lambda:next((base/'hioke').glob('export-*.txt'),None))
     data = output.read_text()
     assert f'History line 00 from process {child}' in data and 'detached' in data
     press(second,'F4')
@@ -195,7 +195,7 @@ def migrate():
                 rss=next(v for v in (proc/'status').read_text().splitlines() if v.startswith('VmRSS'))
                 print(i+1,rss,'fds',len(list((proc/'fd').iterdir())),flush=True)
     press(second,'F7')
-    wait(lambda:(base/'ember/windows.toml').exists())
+    wait(lambda:(base/'hioke/windows.toml').exists())
     original = windows()
     press(second,'F10')
     third = wait(lambda:next(iter(windows()-original),None))

@@ -2,7 +2,7 @@
 //! pane, never to its original window, so migration needs no worker rendezvous.
 use super::*;
 use crate::gpu::Gpu;
-use ember_restore::{Desktop, MAX_WINDOWS, claim, path};
+use hioke_restore::{Desktop, MAX_WINDOWS, claim, path};
 use std::sync::atomic::{AtomicU64, Ordering};
 use winit::{
     application::ApplicationHandler,
@@ -46,7 +46,7 @@ pub(crate) struct App {
     proxy: EventLoopProxy<AppEvent>,
     windows: Vec<Ui>,
     gpu: Option<Gpu>,
-    portal: Option<(u64, ember_desktop::Watch)>,
+    portal: Option<(u64, hioke_desktop::Watch)>,
     global: Option<desktop::Registration>,
     scheme: Option<bool>,
     config_path: Option<PathBuf>,
@@ -117,14 +117,14 @@ impl App {
         grid: Option<(u32, u32)>,
         size: Option<PhysicalSize<u32>>,
         panel: bool,
-        workspace: Option<&ember_restore::Workspace>,
+        workspace: Option<&hioke_restore::Workspace>,
     ) -> Result<Ui> {
         ensure!(
             self.windows.len() + usize::from(!panel && self.quick.parked.is_some()) < MAX_WINDOWS,
             "At most {MAX_WINDOWS} windows per instance"
         );
         let mut attrs = Window::default_attributes()
-            .with_title("Ember")
+            .with_title("Hioke")
             .with_transparent(true)
             .with_blur(self.settings.background_blur && self.settings.background_opacity < 100)
             .with_visible(false)
@@ -190,7 +190,7 @@ impl App {
             self.settings.font_size,
             &mut self.gpu,
         ))?;
-        let access = ember_access::Adapter::with_event_loop_proxy(el, &w, self.proxy.clone());
+        let access = hioke_access::Adapter::with_event_loop_proxy(el, &w, self.proxy.clone());
         let mut ui = Ui::empty(
             access,
             w,
@@ -231,11 +231,11 @@ impl App {
         } else if self.portal.is_none() {
             let proxy = self.proxy.clone();
             let id = next_id();
-            match ember_desktop::Watch::start(move |dark| {
+            match hioke_desktop::Watch::start(move |dark| {
                 let _ = proxy.send_event(AppEvent::Scheme(id, dark));
             }) {
                 Ok(watch) => self.portal = Some((id, watch)),
-                Err(e) => eprintln!("Ember · desktop theme watch: {e}"),
+                Err(e) => eprintln!("Hioke · desktop theme watch: {e}"),
             }
         }
     }
@@ -247,7 +247,7 @@ impl App {
             macos::install_menu(self.proxy.clone());
         }
         let proxy = self.proxy.clone();
-        ember_desktop::notify::on_click(move |pane, token| {
+        hioke_desktop::notify::on_click(move |pane, token| {
             let _ = proxy.send_event(AppEvent::Notification(pane, token));
         });
         self.sync_portal();
@@ -369,7 +369,7 @@ impl App {
             return;
         }
         if let Err(e) = current.save(&a.path) {
-            eprintln!("Ember autosave: {e}");
+            eprintln!("Hioke autosave: {e}");
             self.windows[current.active_window].alert(format!("Autosave failed: {e}"))
         } else {
             a.previous = Some(current)
@@ -489,7 +489,7 @@ impl ApplicationHandler<AppEvent> for App {
             }
             AppEvent::Quick(v) => {
                 if let Err(e) = self.visibility(el, v) {
-                    eprintln!("Ember · quick terminal: {e}");
+                    eprintln!("Hioke · quick terminal: {e}");
                     if let Some(ui) = self
                         .windows
                         .iter_mut()
@@ -551,7 +551,7 @@ impl ApplicationHandler<AppEvent> for App {
             && !editing
             && self.windows[index].overlay == Overlay::None;
         if let Err(e) = self.windows[index].event(event) {
-            eprintln!("Ember window: {e}");
+            eprintln!("Hioke window: {e}");
             if self.windows.len() == 1 {
                 self.error = Some(e);
                 self.checkpoint();

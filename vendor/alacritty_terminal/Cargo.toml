@@ -32,7 +32,7 @@ repository = "https://github.com/alacritty/alacritty"
 resolver = "2"
 
 [features]
-ember-simd = ["vte/ember-simd"]
+hioke-simd = ["vte/hioke-simd"]
 default = ["serde"]
 serde = [
     "dep:serde",
@@ -118,8 +118,8 @@ features = [
     "Win32_System_WindowsProgramming",
 ]
 
-[dependencies.ember-graphics]
+[dependencies.hioke-graphics]
 path = "../../crates/graphics"
 
-[dependencies.ember-text]
+[dependencies.hioke-text]
 path = "../../crates/text"

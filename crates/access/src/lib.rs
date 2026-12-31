@@ -14,7 +14,7 @@ use alacritty_terminal::{
     term::cell::{Flags, LineLength},
     vte::ansi::CursorShape,
 };
-use ember_layout::{Metrics, Rect};
+use hioke_layout::{Metrics, Rect};
 
 const ROOT: NodeId = NodeId(1);
 pub fn pane_id(id: u64) -> NodeId {
@@ -37,7 +37,7 @@ const RUN: usize = 240;
 fn field_run(i: usize) -> NodeId {
     NodeId((1 << 58) + i as u64)
 }
-pub fn select_field(value: &mut ember_text::field::Field, selection: TextSelection) -> bool {
+pub fn select_field(value: &mut hioke_text::field::Field, selection: TextSelection) -> bool {
     let count = value.chars().count();
     let offset = |pos: TextPosition| {
         let run = pos.node.0.checked_sub(field_run(0).0)? as usize;
@@ -102,7 +102,7 @@ impl WindowTree {
     pub fn finish(mut self) -> TreeUpdate {
         self.nodes.push((ROOT, self.root));
         let mut info = TreeInfo::new(ROOT);
-        info.toolkit_name = Some("Ember".into());
+        info.toolkit_name = Some("Hioke".into());
         info.toolkit_version = Some(env!("CARGO_PKG_VERSION").into());
         TreeUpdate {
             nodes: self.nodes,
@@ -111,8 +111,8 @@ impl WindowTree {
             focus: self.focus,
         }
     }
-    pub fn field(&mut self, label: &str, value: &ember_text::field::Field, area: Rect, cw: i32) {
-        use ember_text::{UnicodeSegmentation, cluster_width};
+    pub fn field(&mut self, label: &str, value: &hioke_text::field::Field, area: Rect, cw: i32) {
+        use hioke_text::{UnicodeSegmentation, cluster_width};
         let mut field = Node::new(Role::TextInput);
         field.set_label(label);
         field.add_action(Action::SetValue);
@@ -193,7 +193,7 @@ impl WindowTree {
             .filter(|r| !r.is_block);
         let mut caret = None;
         let mut selected: Option<TextSelection> = None;
-        let identity = ember_bidi::Layout::default();
+        let identity = hioke_bidi::Layout::default();
         let layout = pane.layout.unwrap_or(&identity);
         let mut whitespace = true;
         let Metrics { cw, ch, pad } = metrics;
@@ -404,7 +404,7 @@ pub fn select<T: EventListener>(term: &mut Term<T>, pane: u64, range: TextSelect
 }
 
 pub struct Pane<'a> {
-    pub layout: Option<&'a ember_bidi::Layout>,
+    pub layout: Option<&'a hioke_bidi::Layout>,
     pub label: &'a str,
     pub id: u64,
     pub area: Rect,
@@ -462,7 +462,7 @@ mod tests {
             w: cols as i32 * 10,
             h: lines as i32 * 20,
         };
-        let mut tree = WindowTree::new("Ember", area);
+        let mut tree = WindowTree::new("Hioke", area);
         tree.terminal(
             &term,
             Pane {
@@ -508,7 +508,7 @@ mod tests {
     #[test]
     fn long_fields_have_distinct_linked_text_runs() {
         let mut tree = WindowTree::new(
-            "Ember",
+            "Hioke",
             Rect {
                 x: 0,
                 y: 0,

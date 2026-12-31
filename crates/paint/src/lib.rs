@@ -6,9 +6,9 @@ use alacritty_terminal::{
     term::cell::{Cell, Flags as F},
     vte::ansi::{Color, CursorShape, NamedColor as Named},
 };
-use ember_gpu::Renderer;
-use ember_session::Pane;
-use ember_theme::{Theme, dim};
+use hioke_gpu::Renderer;
+use hioke_session::Pane;
+use hioke_theme::{Theme, dim};
 use std::sync::atomic::Ordering;
 pub const BAR: u32 = 0x141820;
 pub const MUTED: u32 = 0x9ca9be;
@@ -16,7 +16,7 @@ pub const TEXT: u32 = 0xe6ecf5;
 pub const EDGE: u32 = 0x303743;
 pub const PANEL: u32 = 0x222936;
 pub struct VisibleImage {
-    pub area: ember_layout::Rect,
+    pub area: hioke_layout::Rect,
     pub protocol: &'static str,
     pub width: u32,
     pub height: u32,
@@ -28,14 +28,14 @@ pub struct Screen {
     pub animation: Option<std::time::Instant>,
     pub blinking: bool,
     pub vi: bool,
-    glide: ember_motion::Glide,
+    glide: hioke_motion::Glide,
     pub glide_ms: u16,
     pub ligatures: bool,
     pub contextual_shaping: bool,
     word: String,
     pub bidi: bool,
     pub images: Vec<VisibleImage>,
-    layouts: Vec<(u64, ember_bidi::Layout)>,
+    layouts: Vec<(u64, hioke_bidi::Layout)>,
 }
 const PLACEHOLDER: char = '\u{10eeee}';
 fn encoded_id(color: Color) -> u32 {
@@ -52,7 +52,7 @@ impl Screen {
         self.layouts.clear();
         self.images.clear();
     }
-    pub fn layout(&self, id: u64) -> Option<&ember_bidi::Layout> {
+    pub fn layout(&self, id: u64) -> Option<&hioke_bidi::Layout> {
         self.layouts
             .iter()
             .find(|(pane, _)| *pane == id)
@@ -107,12 +107,12 @@ impl Screen {
                 t.graphics.active.placements.clone(),
             )
         };
-        let pictures = ember_graphics::resolve(
+        let pictures = hioke_graphics::resolve(
             pictures,
             self.cells
                 .iter()
                 .filter(|(_, c)| c.c == PLACEHOLDER && !c.flags.contains(F::HIDDEN))
-                .map(|(point, c)| ember_graphics::Marker {
+                .map(|(point, c)| hioke_graphics::Marker {
                     col: point.column.0 as i32,
                     row: point.line.0,
                     color: encoded_id(c.fg),
@@ -125,16 +125,16 @@ impl Screen {
         if !has_image && bg != theme.bg {
             r.rect(area.x, area.y, area.w, area.h, bg)
         }
-        let viewport = ember_layout::Rect {
+        let viewport = hioke_layout::Rect {
             x: x0,
             y: y0,
             w: area.w - 2 * r.pad(),
             h: area.h - 2 * r.pad(),
         };
         let palette = std::cell::OnceCell::new();
-        let mut draw_image = |r: &mut Renderer, picture: &ember_graphics::Placement| {
+        let mut draw_image = |r: &mut Renderer, picture: &hioke_graphics::Placement| {
             let mut shown = false;
-            let mut part = |p: &ember_graphics::Placement| {
+            let mut part = |p: &hioke_graphics::Placement| {
                 let colors = p
                     .image
                     .indexed
@@ -173,14 +173,14 @@ impl Screen {
             draw_image(r, picture)
         }
         let layout = if self.bidi {
-            ember_bidi::Layout::build(
+            hioke_bidi::Layout::build(
                 &self.cells,
                 offset,
                 p.size.num_lines as usize,
                 p.size.num_cols as usize,
             )
         } else {
-            ember_bidi::Layout::default()
+            hioke_bidi::Layout::default()
         };
         // A negative z index normally puts a picture between cell fills and
         // text. Only pay for a separate background pass when that layer exists.

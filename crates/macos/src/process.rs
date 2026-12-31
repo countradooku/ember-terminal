@@ -84,7 +84,7 @@ pub fn follow_bundle_link() {
         return;
     };
     if let Some(real) = bundled(&launched) {
-        // Returns only on failure. Ember works without the bundle too.
+        // Returns only on failure. Hioke works without the bundle too.
         let _ = Command::new(real).args(std::env::args_os().skip(1)).exec();
     }
 }
@@ -147,7 +147,7 @@ mod tests {
     }
     #[test]
     fn links_into_a_bundle() {
-        let root = std::env::temp_dir().join(format!("ember-link-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("hioke-link-{}", std::process::id()));
         let dir = root.join("Test.app/Contents/MacOS");
         std::fs::create_dir_all(&dir).unwrap();
         let root = root.canonicalize().unwrap();

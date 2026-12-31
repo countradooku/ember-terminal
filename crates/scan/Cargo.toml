@@ -1,5 +1,5 @@
 [package]
-name = "ember-scan"
+name = "hioke-scan"
 edition = "2024"
 version = "0.1.0"
 license = "MIT"

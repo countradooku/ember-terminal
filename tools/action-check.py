@@ -9,7 +9,7 @@ import tempfile
 
 cli = argparse.ArgumentParser(description=__doc__)
 cli.add_argument("--ghostty", default="ghostty")
-cli.add_argument("--ember", default="ember")
+cli.add_argument("--hioke", default="hioke")
 args = cli.parse_args()
 reference = subprocess.check_output([args.ghostty, "+list-actions"], text=True).splitlines()
 table = (Path(__file__).resolve().parents[1] / "docs/actions.md").read_text()
@@ -26,5 +26,5 @@ with tempfile.TemporaryDirectory() as temp:
     config = Path(temp) / "bindings.toml"
     bindings = [f'"f{i}" = {json.dumps(value)}' for i, value in enumerate(commands, 1)]
     config.write_text("\n".join(["[bindings]", *bindings, "[key_tables.demo]", 'a = "leave"']))
-    subprocess.run([args.ember, "--config", config, "--check-config"], check=True)
+    subprocess.run([args.hioke, "--config", config, "--check-config"], check=True)
 print(len(reference), "reference actions,", len(commands), "binding examples,", dict(counts))

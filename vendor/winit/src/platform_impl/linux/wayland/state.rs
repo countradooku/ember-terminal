@@ -18,7 +18,7 @@ use sctk::seat::pointer::ThemedPointer;
 use sctk::seat::SeatState;
 use sctk::shell::xdg::window::{Window, WindowConfigure, WindowHandler};
 use sctk::shell::xdg::XdgShell;
-// Ember: optional wlr-layer-shell surface role.
+// Hioke: optional wlr-layer-shell surface role.
 use sctk::shell::wlr_layer::{LayerShell, LayerSurface, LayerSurfaceConfigure, LayerShellHandler};
 use sctk::shell::WaylandSurface;
 use sctk::shm::slot::SlotPool;

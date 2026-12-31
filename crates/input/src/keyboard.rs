@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-// Adapted for Ember from Alacritty 0.17.0, src/input/keyboard.rs.
+// Adapted for Hioke from Alacritty 0.17.0, src/input/keyboard.rs.
 // The Alacritty contributors. See vendor/alacritty_terminal/LICENSE-APACHE.
-// Ember changes: Linux event entry point, legacy fallback and release filtering.
+// Hioke changes: Linux event entry point, legacy fallback and release filtering.
 use alacritty_terminal::term::TermMode;
 use std::borrow::Cow;
 use winit::event::{ElementState, KeyEvent};

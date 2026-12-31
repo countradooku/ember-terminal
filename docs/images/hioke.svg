@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1120" height="196" viewBox="0 0 1120 196" role="img" aria-labelledby="name">
-  <title id="name">Ember — a Linux terminal built with Rust and Vulkan</title>
+  <title id="name">Hioke — a Rust terminal for Linux and macOS</title>
   <defs>
     <linearGradient id="sky" x2="0" y2="1">
       <stop stop-color="#27244b"/><stop offset=".35" stop-color="#795697"/><stop offset=".54" stop-color="#e17d88"/><stop offset=".76" stop-color="#ffc583"/>
@@ -32,10 +32,10 @@
     <path fill="#14182e" d="M0 50l458 40 77 17 45-18 85 43 27-4 60 17-44 5 51 9-48 5 114 32H0zM1120 88l-62 32-33-4-95 30 88 4-36 8 13 2-92 36h217z"/>
     <path fill="url(#dusk)" d="M0 0h1120v196H0z"/>
     <path d="M66 54l30 28-30 28" fill="none" stroke="#ffb478" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
-    <text x="117" y="112" font-family="DejaVu Sans, sans-serif" font-weight="bold" font-size="82" textLength="245" lengthAdjust="spacingAndGlyphs" letter-spacing="-4" fill="#f3f5fc">Ember</text>
+    <text x="117" y="112" font-family="DejaVu Sans, sans-serif" font-weight="bold" font-size="82" textLength="245" lengthAdjust="spacingAndGlyphs" letter-spacing="-4" fill="#f3f5fc">Hioke</text>
     <rect x="377" y="104" width="37" height="9" rx="2" fill="#74d6d1">
       <animate attributeName="opacity" values="1;1;0.18;1" keyTimes="0;0.55;0.7;1" dur="2.4s" repeatCount="indefinite"/>
     </rect>
-    <text x="66" y="151" font-family="DejaVu Sans Mono,monospace" font-size="16" letter-spacing="3.3" fill="#b9c3d6">LINUX  /  RUST  /  VULKAN</text>
+    <text x="66" y="151" font-family="DejaVu Sans Mono,monospace" font-size="16" letter-spacing="3.3" fill="#b9c3d6">RUST  /  VULKAN  /  METAL</text>
   </g>
 </svg>

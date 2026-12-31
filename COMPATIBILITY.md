@@ -1,10 +1,10 @@
-# Linux compatibility report · Ember 0.11.0
+# Linux compatibility report · Hioke 0.11.0
 
-For Macs see [Ember on macOS](MACOS.md).
+For Macs see [Hioke on macOS](MACOS.md).
 
 This release was tested on Fedora 45 KDE, x86-64, two AMD GPUs with RADV, and Mesa lavapipe and SwiftShader software drivers on both display backends. The reference is Ghostty 1.4.0 for Linux. The [Ghostty feature overview](https://ghostty.org/docs/features), [key action reference](https://ghostty.org/docs/config/keybind/reference) and [shell integration guide](https://ghostty.org/docs/features/shell-integration) informed this checklist. The comparison covers practical workflows and selected protocol behaviors. It is not a full conformance test.
 
-| Area | Available in Ember | Known gaps and verification limits |
+| Area | Available in Hioke | Known gaps and verification limits |
 |---|---|---|
 | Desktop | Native Wayland, X11, Vulkan, DPI scaling, fullscreen, horizontal and vertical tabs, auto-hide, hover focus, program icons, windows, four split directions, resizing, window controls, live pane or tab moves, merging, terminal inspector and search | Window commands are instance-local. Wayland focus requests depend on compositor policy. |
 | Shells | Installed shell discovery, local directory inheritance, profiles, OSC 133 prompt navigation, optional automatic Bash and Zsh hooks, output selection, prompt styling and command completion alerts | Shells launched with arguments need manual hooks. No SSH terminfo installation. Prompt marks follow primary grid reflow. Applications can emit misleading markers. |
@@ -19,11 +19,11 @@ This release was tested on Fedora 45 KDE, x86-64, two AMD GPUs with RADV, and Me
 
 ## Action comparison
 
-The [full comparison](docs/actions.md) includes all 88 names reported by Ghostty 1.4.0. There are 72 mapped operations, eight partial matches, seven platform-specific entries and one intentionally omitted developer crash trigger. Ember lists 92 palette commands. Neither list measures feature parity. The [automated check](tools/action-check.py) compares the reference inventory and validates 80 example bindings. It cannot establish identical behavior.
+The [full comparison](docs/actions.md) includes all 88 names reported by Ghostty 1.4.0. There are 72 mapped operations, eight partial matches, seven platform-specific entries and one intentionally omitted developer crash trigger. Hioke lists 92 palette commands. Neither list measures feature parity. The [automated check](tools/action-check.py) compares the reference inventory and validates 80 example bindings. It cannot establish identical behavior.
 
 The biggest differences in these actions involve clipboard formats, file lifetimes and the terminal inspector. The inspector records up to 256 control records with limited parameters and no raw key capture. The keyboard request was checked with a private KWin service double. Actual on-screen keyboard behavior on KDE and GNOME remains unverified.
 
-Ember offers the four [image fits](https://ghostty.org/docs/config/reference#background-image) with nine positions and optional repeat. A zero timeout selects indefinite [key sequence](https://ghostty.org/docs/config/keybind/sequence) waiting. The default here is two seconds. Ember has its own TOML format. For graphics behavior see the [DEC pocket guide](https://vt100.net/dec/ek-vt3xx-hr-002.pdf#page=105) and [xterm control sequences](https://invisible-island.net/xterm/ctlseqs/ctlseqs.html).
+Hioke offers the four [image fits](https://ghostty.org/docs/config/reference#background-image) with nine positions and optional repeat. A zero timeout selects indefinite [key sequence](https://ghostty.org/docs/config/keybind/sequence) waiting. The default here is two seconds. Hioke has its own TOML format. For graphics behavior see the [DEC pocket guide](https://vt100.net/dec/ek-vt3xx-hr-002.pdf#page=105) and [xterm control sequences](https://invisible-island.net/xterm/ctlseqs/ctlseqs.html).
 
 The [desktop test](tools/desktop-check.py) uses a private D-Bus service and Xvfb. It exercises partial approval, reassignment, denied registration after reload, stale-session filtering, notification clicks, dismissal and actual input to the selected PTY. It does not test a real permission prompt or a compositor granting focus. Wayland presentation uses an activation token when supplied by the desktop. A request without a token may only signal urgency.
 
@@ -31,7 +31,7 @@ The [desktop test](tools/desktop-check.py) uses a private D-Bus service and Xvfb
 
 The [protocol comparison](tools/kitty-compare.py) used the Fedora builds of Ghostty 1.4.0 and kitten 0.48.2 under Xvfb. It ran the same child in both terminals. A primary device attributes request delimited each response, including successful playback controls that needed no response.
 
-| Probe | Ghostty 1.4.0 | Ember 0.11.0 |
+| Probe | Ghostty 1.4.0 | Hioke 0.11.0 |
 |---|---|---|
 | icat transfer detection | stream | stream by default, memory when explicitly enabled |
 | RGB and RGBA queries | OK | OK |
@@ -59,21 +59,21 @@ The [real client test](tools/transport-check.py) checks that IDs sent by icat ca
 Run these commands from a release build on a Linux desktop. The driver check starts fresh windows and validates 153 Unicode replies and a set of device, Sixel and Kitty protocol exchanges. Pass `--icd /absolute/path/to/driver.json` to choose a trusted local Vulkan driver for the test process. The two isolated tests require xvfb-run. The accessibility check also needs AT-SPI, PyGObject, gdbus and dbus-run-session. The animation check requires Pillow with XCB capture.
 
 ```sh
-python3 tools/action-check.py --ghostty ghostty --ember target/release/ember
-python3 -IB tools/desktop-check.py target/release/ember
-python3 -IB tools/transport-check.py target/release/ember "$(command -v kitten)"
-python3 -IB tools/kitty-compare.py target/release/ember ghostty kitten
-python3 -IB tools/clipboard-check.py target/release/ember
-python3 -IB tools/clipboard-check.py target/release/ember "$HOME/.local/bin/zsh"
-python3 tools/driver-check.py target/release/ember --backend wayland
-python3 tools/driver-check.py target/release/ember --backend x11
-python3 tools/accessibility-check.py target/release/ember
-python3 tools/animation-check.py target/release/ember
-python3 -IB tools/layout-check.py target/release/ember
-target/release/ember --no-config -e python3 -I "$PWD/tools/animation-stress.py" "$PWD/animation-run.log"
+python3 tools/action-check.py --ghostty ghostty --hioke target/release/hioke
+python3 -IB tools/desktop-check.py target/release/hioke
+python3 -IB tools/transport-check.py target/release/hioke "$(command -v kitten)"
+python3 -IB tools/kitty-compare.py target/release/hioke ghostty kitten
+python3 -IB tools/clipboard-check.py target/release/hioke
+python3 -IB tools/clipboard-check.py target/release/hioke "$HOME/.local/bin/zsh"
+python3 tools/driver-check.py target/release/hioke --backend wayland
+python3 tools/driver-check.py target/release/hioke --backend x11
+python3 tools/accessibility-check.py target/release/hioke
+python3 tools/animation-check.py target/release/hioke
+python3 -IB tools/layout-check.py target/release/hioke
+target/release/hioke --no-config -e python3 -I "$PWD/tools/animation-stress.py" "$PWD/animation-run.log"
 ```
 
-The [transport checks](tools/transport-check.py) use Xvfb, Pillow and /dev/shm. Omit the client argument to run just the protocol fixtures and palette checks. The [comparison](tools/kitty-compare.py) runs ordinary windows with temporary configurations and needs both terminals and the kitten executable. The desktop and clipboard checks need Xvfb, xprop, PyGObject, GTK 3 and dbus-run-session. Supply the actual path to a shell when testing its command markers. The private layout check needs Hack, Pillow with XCB support, libXtst and the clipboard test dependencies. On a composited X11 desktop use `python3 -IB tools/layout-check.py --x11 target/release/ember` to sample only the test window with ImageMagick and Xlib. That mode skips the mouse test. The tests assume 1× scaling. For a multi-GPU Mesa system see [DRI_PRIME](https://docs.mesa3d.org/envvars.html#envvar-DRI_PRIME) and pass `--expect-adapter` to the driver check to detect a fallback.
+The [transport checks](tools/transport-check.py) use Xvfb, Pillow and /dev/shm. Omit the client argument to run just the protocol fixtures and palette checks. The [comparison](tools/kitty-compare.py) runs ordinary windows with temporary configurations and needs both terminals and the kitten executable. The desktop and clipboard checks need Xvfb, xprop, PyGObject, GTK 3 and dbus-run-session. Supply the actual path to a shell when testing its command markers. The private layout check needs Hack, Pillow with XCB support, libXtst and the clipboard test dependencies. On a composited X11 desktop use `python3 -IB tools/layout-check.py --x11 target/release/hioke` to sample only the test window with ImageMagick and Xlib. That mode skips the mouse test. The tests assume 1× scaling. For a multi-GPU Mesa system see [DRI_PRIME](https://docs.mesa3d.org/envvars.html#envvar-DRI_PRIME) and pass `--expect-adapter` to the driver check to detect a fallback.
 
 The stress test needs a fresh log path. Pass `--cycles 500` after that path for the longer test. Columns give the cycle number, resident memory in KiB after deletion and the open descriptor count. A successful run ends with `ok`.
 

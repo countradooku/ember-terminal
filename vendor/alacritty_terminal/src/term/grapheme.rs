@@ -1,4 +1,4 @@
-//! Ember's incremental grapheme mode. The preceding cell owns the cluster,
+//! Hioke's incremental grapheme mode. The preceding cell owns the cluster,
 //! so parser reads and escape sequences need no separate pending string.
 use super::*;
 
@@ -24,10 +24,10 @@ impl<T: EventListener> Term<T> {
         let base = &mut row[Column(col)];
         let old_wide = base.flags.contains(Flags::WIDE_CHAR);
         let extra = base.zerowidth().unwrap_or_default();
-        let Some(width) = ember_text::joined_width(base.c, extra, c) else {
+        let Some(width) = hioke_text::joined_width(base.c, extra, c) else {
             return false;
         };
-        if extra.len() >= ember_text::MARKS {
+        if extra.len() >= hioke_text::MARKS {
             return true;
         }
         base.push_zerowidth(c);

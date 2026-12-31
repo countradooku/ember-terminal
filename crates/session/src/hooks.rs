@@ -16,7 +16,7 @@ impl Hooks {
             .map(PathBuf::from)
             .filter(|p| p.is_absolute() && p.is_dir())
             .unwrap_or_else(|| PathBuf::from("/tmp"));
-        let path = base.join(format!("ember-{:032x}", u128::from_ne_bytes(bytes)));
+        let path = base.join(format!("hioke-{:032x}", u128::from_ne_bytes(bytes)));
         fs::DirBuilder::new().mode(0o700).create(&path)?;
         Ok(Self(path))
     }
@@ -52,7 +52,7 @@ impl Hooks {
                     } else {
                         "if [[ -r ~/.bashrc ]]; then source ~/.bashrc; fi\n"
                     },
-                    include_str!("../../../shell/ember.bash"),
+                    include_str!("../../../shell/hioke.bash"),
                 ]
                 .concat(),
             )?;
@@ -69,17 +69,17 @@ impl Hooks {
                 concat!(
                     include_str!("../../../shell/start.zshrc"),
                     "\n",
-                    include_str!("../../../shell/ember.zsh")
+                    include_str!("../../../shell/hioke.zsh")
                 ),
             )?;
             let previous = env::var("ZDOTDIR").ok();
             options.env.insert(
-                "EMBER_DOTDIR_SET".into(),
+                "HIOKE_DOTDIR_SET".into(),
                 u8::from(previous.is_some()).to_string(),
             );
             options
                 .env
-                .insert("EMBER_DOTDIR".into(), previous.unwrap_or_default());
+                .insert("HIOKE_DOTDIR".into(), previous.unwrap_or_default());
             options.env.insert("ZDOTDIR".into(), path.into());
         }
         Ok(Some(hooks))

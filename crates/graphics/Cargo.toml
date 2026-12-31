@@ -1,5 +1,5 @@
 [package]
-name = "ember-graphics"
+name = "hioke-graphics"
 version.workspace = true
 edition.workspace = true
 license = "MIT"
@@ -11,4 +11,4 @@ flate2 = "1"
 rustix = { workspace = true, features = ["fs"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
-ember-macos.workspace = true
+hioke-macos.workspace = true

@@ -1,4 +1,4 @@
-//! Ember's control-byte scanner. Each 1 bit identifies a C0 byte or 0xc2,
+//! Hioke's control-byte scanner. Each 1 bit identifies a C0 byte or 0xc2,
 //! the only UTF-8 lead byte capable of introducing a C1 control.
 //! Complete, fixed-size chunks only. The caller handles remaining bytes.
 #![deny(unsafe_op_in_unsafe_fn)]

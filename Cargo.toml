@@ -1,5 +1,5 @@
 [package]
-name = "ember-term"
+name = "hioke-term"
 version = "0.11.0"
 edition = "2024"
 license = "MIT AND Apache-2.0"
@@ -14,7 +14,7 @@ version = "0.11.0"
 edition = "2024"
 
 [[bin]]
-name = "ember"
+name = "hioke"
 path = "src/main.rs"
 
 [workspace.dependencies]
@@ -34,31 +34,31 @@ rustc-hash = "2"
 rustix = {version = "1", features = ["event","process","system"]}
 regex = "1"
 
-ember-config = { path = "crates/config" }
-ember-gpu = { path = "crates/gpu" }
-ember-layout = { path = "crates/layout" }
-ember-motion = { path = "crates/motion" }
-ember-session = { path = "crates/session" }
-ember-input = { path = "crates/input" }
-ember-paint = { path = "crates/paint" }
-ember-theme = { path = "crates/theme" }
-ember-macos = { path = "crates/macos" }
+hioke-config = { path = "crates/config" }
+hioke-gpu = { path = "crates/gpu" }
+hioke-layout = { path = "crates/layout" }
+hioke-motion = { path = "crates/motion" }
+hioke-session = { path = "crates/session" }
+hioke-input = { path = "crates/input" }
+hioke-paint = { path = "crates/paint" }
+hioke-theme = { path = "crates/theme" }
+hioke-macos = { path = "crates/macos" }
 
 [dependencies]
-ember-text = { path = "crates/text" }
+hioke-text = { path = "crates/text" }
 shlex = "2"
-ember-copy = {path="crates/copy"}
-ember-access={path="crates/access"}
-ember-desktop={path="crates/desktop"}
-ember-restore = {path="crates/restore"}
-ember-settings = {path="crates/settings"}
-ember-config.workspace = true
-ember-gpu.workspace = true
-ember-layout.workspace = true
-ember-session.workspace = true
-ember-input.workspace = true
-ember-paint.workspace = true
-ember-theme.workspace = true
+hioke-copy = {path="crates/copy"}
+hioke-access={path="crates/access"}
+hioke-desktop={path="crates/desktop"}
+hioke-restore = {path="crates/restore"}
+hioke-settings = {path="crates/settings"}
+hioke-config.workspace = true
+hioke-gpu.workspace = true
+hioke-layout.workspace = true
+hioke-session.workspace = true
+hioke-input.workspace = true
+hioke-paint.workspace = true
+hioke-theme.workspace = true
 alacritty_terminal.workspace = true
 winit.workspace = true
 arboard.workspace = true
@@ -67,7 +67,7 @@ anyhow.workspace = true
 pollster.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
-ember-macos.workspace = true
+hioke-macos.workspace = true
 
 [dev-dependencies]
 rustix.workspace = true
@@ -85,4 +85,4 @@ vte = {path="vendor/vte"}
 
 [features]
 default = ["simd"]
-simd = ["alacritty_terminal/ember-simd"]
+simd = ["alacritty_terminal/hioke-simd"]

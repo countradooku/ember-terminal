@@ -1,7 +1,7 @@
 #![forbid(unsafe_code)]
 //! Local, user-selected backgrounds. No access from terminal escape sequences.
 use anyhow::{Context, Result, bail, ensure};
-use ember_config::{ANCHORS, FITS, Settings};
+use hioke_config::{ANCHORS, FITS, Settings};
 use std::io::{Cursor, Read};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::PathBuf;

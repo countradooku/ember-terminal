@@ -79,7 +79,7 @@ impl<T> EventLoopBuilderExtWayland for EventLoopBuilder<T> {
 ///
 /// [`Window`]: crate::window::Window
 pub trait WindowExtWayland {
-    /// Ember: present an existing surface with a token supplied by the desktop.
+    /// Hioke: present an existing surface with a token supplied by the desktop.
     fn activate_with_token(&self, token: String) -> bool;
     /// Returns `xdg_toplevel` of the window or [`None`] if the window is X11 window.
     fn xdg_toplevel(&self) -> Option<NonNull<c_void>>;
@@ -107,7 +107,7 @@ impl WindowExtWayland for Window {
     }
 }
 
-/// Ember: requested anchor for an on-demand layer-shell surface.
+/// Hioke: requested anchor for an on-demand layer-shell surface.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum LayerEdge {
     /// Top edge.

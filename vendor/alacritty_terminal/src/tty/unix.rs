@@ -78,7 +78,7 @@ fn get_pw_entry(buf: &mut [i8; 1024]) -> Result<Passwd<'_>> {
     let status = unsafe {
         libc::getpwuid_r(uid, entry.as_mut_ptr(), buf.as_mut_ptr() as *mut _, buf.len(), &mut res)
     };
-    // Ember: only read the output record when libc actually populated it.
+    // Hioke: only read the output record when libc actually populated it.
     if status != 0 {
         return Err(Error::from_raw_os_error(status));
     }
@@ -115,7 +115,7 @@ impl Pty {
         self.child.as_ref().expect("child only removed during drop")
     }
 
-    // Ember: capture the exit status for a held pane without blocking the event loop.
+    // Hioke: capture the exit status for a held pane without blocking the event loop.
     pub fn try_wait(&mut self) -> std::io::Result<Option<std::process::ExitStatus>> {
         self.child.as_mut().expect("child only removed during drop").try_wait()
     }
@@ -305,7 +305,7 @@ pub fn from_fd(config: &Options, window_id: u64, master: OwnedFd, slave: OwnedFd
             Ok(Pty { child: Some(child), file: File::from(master), signals, sig_id })
         },
         Err(err) => {
-            // Ember: a failed spawn has no Pty destructor to unregister the signal.
+            // Hioke: a failed spawn has no Pty destructor to unregister the signal.
             unregister_signal(sig_id);
             Err(Error::new(
             err.kind(),

@@ -7,8 +7,8 @@ pub struct Watch(#[allow(dead_code)] Box<dyn Any>);
 impl Watch {
     /// Report the system appearance now and on every change.
     pub fn start(send: impl Fn(Option<bool>) + Send + Sync + 'static) -> std::io::Result<Self> {
-        send(Some(ember_macos::theme::dark()));
-        let observer = ember_macos::theme::Observer::new(move |dark| send(Some(dark)));
+        send(Some(hioke_macos::theme::dark()));
+        let observer = hioke_macos::theme::Observer::new(move |dark| send(Some(dark)));
         Ok(Self(Box::new(observer)))
     }
 }

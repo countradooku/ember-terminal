@@ -71,7 +71,7 @@ impl ApplicationName {
 
 #[derive(Clone, Debug)]
 pub struct PlatformSpecificWindowAttributes {
-    // Ember: optional layer-shell edge and depth in percent.
+    // Hioke: optional layer-shell edge and depth in percent.
     #[cfg(wayland_platform)]
     pub layer: Option<(crate::platform::wayland::LayerEdge, u8)>,
     pub name: Option<ApplicationName>,

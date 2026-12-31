@@ -1,7 +1,7 @@
 //! The quick terminal drops its compositor surface and renderer on hide.
 //! Keep the actual tabs (including PTYs, scrollback and image data) alive.
 use super::*;
-use ember_desktop::quick::Visibility;
+use hioke_desktop::quick::Visibility;
 use platform::LayerEdge;
 use winit::{
     dpi::PhysicalPosition,
@@ -190,7 +190,7 @@ impl App {
         let proxy = self.proxy.clone();
         let id = self.windows[index].window.id();
         std::thread::Builder::new()
-            .name("ember-quick-launch".into())
+            .name("hioke-quick-launch".into())
             .spawn(move || {
                 if !command.status().is_ok_and(|s| s.success()) {
                     let _ = proxy.send_event(AppEvent::LaunchFailed(id));
@@ -249,7 +249,7 @@ impl App {
                 completion::finish(&self.settings, p, false, *duration, *status);
             }
             Event::Notification(title, body) if self.settings.desktop_notifications => {
-                ember_desktop::notify::send(p.id, title, body);
+                hioke_desktop::notify::send(p.id, title, body);
                 p.bell = true;
             }
             _ => {}

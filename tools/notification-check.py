@@ -61,10 +61,10 @@ def check(binary,enabled):
         assert proc.returncode==0
         if enabled:
             _, heading, body, actions = received.pop()
-            assert heading == 'Ember · Command finished' and not actions
+            assert heading == 'Hioke · Command finished' and not actions
             assert body.startswith('Command exited with status 3 after ') and 'ignored' not in body
-        assert received==([('Ember','Ember · Build complete','',[]),
-                           ('Ember','Ember · Tests','3 &lt; 4 &amp; ok; stage 2',[])] if enabled else [])
+        assert received==([('Hioke','Hioke · Build complete','',[]),
+                           ('Hioke','Hioke · Tests','3 &lt; 4 &amp; ok; stage 2',[])] if enabled else [])
 if __name__=='__main__':
     if sys.argv[1]=='probe':
         probe()

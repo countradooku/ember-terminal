@@ -1,18 +1,20 @@
-# Ember 0.11.0 performance notes
+# Hioke 0.11.0 performance notes
 
-Test machine running Fedora 45 KDE Wayland with a Ryzen 9 7950X, Radeon RX 7900 XTX and RADV. Ember used the release profile with SIMD and the default 90 ms cursor animation. The [Fedora package of Ghostty](https://ghostty.org/docs/install/binary#fedora) identified itself as 1.4.0-2.fc45 with fast optimization, GTK and OpenGL 4.6. Both ran with DISPLAY unset.
+The throughput and stress measurements below were made before the project was renamed from Ember and before the macOS port. The JSON files use the new project key with the original samples. The renamed Linux build passed 113 release tests in each parser configuration.
+
+Test machine running Fedora 45 KDE Wayland with a Ryzen 9 7950X, Radeon RX 7900 XTX and RADV. Hioke used the release profile with SIMD and the default 90 ms cursor animation. The [Fedora package of Ghostty](https://ghostty.org/docs/install/binary#fedora) identified itself as 1.4.0-2.fc45 with fast optimization, GTK and OpenGL 4.6. Both ran with DISPLAY unset.
 
 ## PTY throughput
 
-Medians in MiB/s. Round 1 ran Ghostty first. Round 2 ran Ember first. The combined column pools 14 timed samples per application per case. The percentage compares the two combined medians. [First round](benchmark-results.json) and [reverse order](benchmark-reverse.json) include every timed sample.
+Medians in MiB/s. Round 1 ran Ghostty first. Round 2 ran Hioke first. The combined column pools 14 timed samples per application per case. The percentage compares the two combined medians. [First round](benchmark-results.json) and [reverse order](benchmark-reverse.json) include every timed sample.
 
-| Input | Ember 1 | Ember 2 | Ember combined | Ghostty 1 | Ghostty 2 | Ghostty combined | Difference |
+| Input | Hioke 1 | Hioke 2 | Hioke combined | Ghostty 1 | Ghostty 2 | Ghostty combined | Difference |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | ASCII | 158.74 | 155.91 | 157.41 | 137.92 | 136.90 | 137.07 | +14.8% |
 | ANSI | 127.07 | 126.02 | 126.55 | 102.73 | 105.17 | 103.78 | +21.9% |
 | UNICODE | 157.44 | 152.63 | 152.63 | 142.21 | 140.30 | 142.19 | +7.3% |
 
-Ember recorded cursor report medians of 12.9, 16.47 µs across rounds (p95 values of 18.1, 19.9 µs). Its highest sampled resident memory was 91.0 MiB.
+Hioke recorded cursor report medians of 12.9, 16.47 µs across rounds (p95 values of 18.1, 19.9 µs). Its highest sampled resident memory was 91.0 MiB.
 
 Ghostty recorded cursor report medians of 21.32, 23.8 µs across rounds (p95 values of 29.04, 30.21 µs). Its highest sampled resident memory was 177.7 MiB.
 
@@ -20,7 +22,7 @@ The desktop remained in use. CPU load, scheduling, thermal state and compositor 
 
 ## What was measured
 
-Both processes opened a 120 × 36 grid with Hack (16 logical pixels in Ember, 12 points in Ghostty), 10,000 rows of history, and no user configuration. Ghostty shell integration was disabled. The same Python child entered raw mode and requested 220 cursor position reports, discarding the first 20. Each bulk case had one warm-up and seven timed transfers of about 48 MiB. The writer repeats lines in batches near 64 KiB, then waits for a cursor position report to confirm that the terminal has processed the stream.
+Both processes opened a 120 × 36 grid with Hack (16 logical pixels in Hioke, 12 points in Ghostty), 10,000 rows of history, and no user configuration. Ghostty shell integration was disabled. The same Python child entered raw mode and requested 220 cursor position reports, discarding the first 20. Each bulk case had one warm-up and seven timed transfers of about 48 MiB. The writer repeats lines in batches near 64 KiB, then waits for a cursor position report to confirm that the terminal has processed the stream.
 
 This measures writing, PTY transfer and terminal parsing under display load. A cursor reply can precede presentation. These numbers cannot predict input-to-photon latency, frame pacing, complex interactive applications or startup time. The memory samples come from the parent process's VmRSS after each bulk transfer, including warm-ups. They include shared pages and exclude dedicated GPU memory. Samples can miss peaks.
 
@@ -28,10 +30,10 @@ Run on a Wayland desktop with a sufficiently large display and Ghostty supportin
 
 ```sh
 cargo build --release --locked
-env -u DISPLAY python3 bench.py --mib 48 --runs 7 --ember ./target/release/ember --ghostty /path/to/ghostty
-for app in ember ghostty
+env -u DISPLAY python3 bench.py --mib 48 --runs 7 --hioke ./target/release/hioke --ghostty /path/to/ghostty
+for app in hioke ghostty
 do
-    env -u DISPLAY python3 bench.py --only "$app" --mib 48 --runs 7 --ember ./target/release/ember --ghostty /path/to/ghostty
+    env -u DISPLAY python3 bench.py --only "$app" --mib 48 --runs 7 --hioke ./target/release/hioke --ghostty /path/to/ghostty
 done
 ```
 
@@ -39,7 +41,7 @@ done
 
 The [parser experiment](tests/engine.rs) repeatedly replaces a 512 × 384 RGBA image with the same ID. Each sample sends 96 packets with 1 MiB of synthetic Base64 data per packet after a single warm-up. Rates count encoded bytes. The test runs in memory and excludes file access, PTY transfer and display.
 
-| Ember implementation | Three samples in MiB/s | Median in MiB/s |
+| Hioke implementation | Three samples in MiB/s | Median in MiB/s |
 |---|---|---:|
 | Earlier 0.11 development build with byte-at-a-time parsing and scalar Base64 | 265.30, 267.14, 269.72 | 267.14 |
 | 0.11.0 with bulk payload scanning and SIMD Base64 | 2963.57, 3103.54, 3091.09 | 3091.09 |
@@ -52,11 +54,11 @@ cargo test --release --locked --test engine kitty_throughput -- --ignored --noca
 
 ## Implementation checks
 
-- The 20-crate workspace passed 109 release tests with the default features and 109 with the portable parser. Run both ignored throughput experiments with `cargo test -p ember-term --test engine --release --locked -- --ignored --nocapture`.
-- During development a control-byte microbenchmark on this CPU favored wide 1.8 on some short inputs. A 64-byte scan took 1.92 ns with wide and 3.22 ns with intrinsics. At 4 KiB the times were 110.40 and 51.76 ns respectively. Early whole-parser comparisons were close. Ember uses handwritten short and long paths with baseline SSE2 on x86-64, runtime checks for AVX2, AVX-512F/BW and VL tails, plus AArch64 NEON. NEON correctness was tested under QEMU. Native ARM performance remains unmeasured.
+- The original 20-crate workspace passed 109 release tests with the default features and 109 with the portable parser. Run both ignored throughput experiments with `cargo test -p hioke-term --test engine --release --locked -- --ignored --nocapture`.
+- During development a control-byte microbenchmark on this CPU favored wide 1.8 on some short inputs. A 64-byte scan took 1.92 ns with wide and 3.22 ns with intrinsics. At 4 KiB the times were 110.40 and 51.76 ns respectively. Early whole-parser comparisons were close. Hioke uses handwritten short and long paths with baseline SSE2 on x86-64, runtime checks for AVX2, AVX-512F/BW and VL tails, plus AArch64 NEON. NEON correctness was tested under QEMU. Native ARM performance remains unmeasured.
 - During 0.1 development, a UI edit rebuilt in 0.99 seconds in a warm development build. An unchanged build took 0.09 seconds. Both measurements exclude initial dependency compilation.
 - In a 0.1 X11 session test, closing three panes brought the PTY worker count from four to one. After each ten additional tab open/close cycles, the process had one PTY worker, 31 file descriptors and 67,564, 67,564 and 67,568 KiB resident respectively. This short check preceded the final Wayland input-method change. It cannot rule out leaks.
-- On native Wayland, a 1.3-second shell test of Ember 0.1 with two cursor moves produced 37 frame submissions and three IME position updates. No new frame was submitted during the last half-second of idle time. The default blinking setting was off.
+- On native Wayland, a 1.3-second shell test of Hioke 0.1 with two cursor moves produced 37 frame submissions and three IME position updates. No new frame was submitted during the last half-second of idle time. The default blinking setting was off.
 
 
 ## Release checks for 0.11.0
@@ -81,11 +83,11 @@ The [driver test](tools/driver-check.py) ran the Unicode and device checks in fr
 | Mesa lavapipe · LLVM 23.1.8 | Pass | Pass | Pass on Xvfb |
 | SwiftShader · Subzero | Pass | Pass | Pass on Xvfb |
 
-All four adapters ran on one machine. For RADV, the test used [Mesa GPU selection](https://docs.mesa3d.org/envvars.html#envvar-DRI_PRIME) and verified the device reported by Ember. Xvfb lacked DRI3 for hardware presentation, so physical GPU pixel checks sampled the new XWayland test windows. The private software tests also dragged over Hebrew and read the primary selection in logical order, then tested animation pause and composition. No Wayland screen capture was performed.
+All four adapters ran on one machine. For RADV, the test used [Mesa GPU selection](https://docs.mesa3d.org/envvars.html#envvar-DRI_PRIME) and verified the device reported by Hioke. Xvfb lacked DRI3 for hardware presentation, so physical GPU pixel checks sampled the new XWayland test windows. The private software tests also dragged over Hebrew and read the primary selection in logical order, then tested animation pause and composition. No Wayland screen capture was performed.
 
 ## Release checks for 0.10.0
 
-The benchmarked x86-64 executable has SHA-256 `c006344371c91439c59552bad9fdea32617158cf4a3b2e8058662242b64e194b`. Both release test suites, formatting, Clippy with warnings denied, desktop entry and example configuration validation passed. Two AArch64 scanner tests passed under QEMU. The color renderer suite passed with Noto Color Emoji. The [action check](tools/action-check.py) covered 88 Ghostty names and 80 valid Ember binding examples, with 72 mapped and eight partial operations.
+The benchmarked x86-64 executable has SHA-256 `c006344371c91439c59552bad9fdea32617158cf4a3b2e8058662242b64e194b`. Both release test suites, formatting, Clippy with warnings denied, desktop entry and example configuration validation passed. Two AArch64 scanner tests passed under QEMU. The color renderer suite passed with Noto Color Emoji. The [action check](tools/action-check.py) covered 88 Ghostty names and 80 valid Hioke binding examples, with 72 mapped and eight partial operations.
 
 - A [private desktop bus](tools/desktop-check.py) granted two of three requested shortcuts, removed one and denied a replacement session. Rejected actions and signals for other sessions had no effect. Clicking a notification focused the original tab and the child received the next key. Dismissed and repeated clicks did nothing.
 - The [AT-SPI test](tools/accessibility-check.py) selected one Chinese character in a palette query, replaced it via keyboard input, repositioned the caret, edited the query and activated the matching command. It also checked RTL geometry, terminal selection, image labels, inspector controls and saving Settings.
@@ -98,7 +100,7 @@ The benchmarked x86-64 executable has SHA-256 `c006344371c91439c59552bad9fdea326
 
 ## Release checks for 0.9.0
 
-The benchmarked x86-64 executable has SHA-256 `1a629ed05b3c7859c26fe033a9466fb31258ae2fffecca7bc35fbc818a81adca`. Formatting, Clippy with warnings denied, default and portable release tests, desktop validation and example configuration validation passed. The two AArch64 scanner tests passed under QEMU. The color renderer suite also passed with the installed Noto Color Emoji font. The action inventory still covered 88 Ghostty names and 80 valid Ember binding examples.
+The benchmarked x86-64 executable has SHA-256 `1a629ed05b3c7859c26fe033a9466fb31258ae2fffecca7bc35fbc818a81adca`. Formatting, Clippy with warnings denied, default and portable release tests, desktop validation and example configuration validation passed. The two AArch64 scanner tests passed under QEMU. The color renderer suite also passed with the installed Noto Color Emoji font. The action inventory still covered 88 Ghostty names and 80 valid Hioke binding examples.
 
 ### Interaction and resource use
 
@@ -115,11 +117,11 @@ The earlier x86-64 executable had SHA-256 `f5bf23b90ef2c762f3eedf801f6d8d5d54ed4
 
 ### Unicode performance
 
-In an earlier 0.8 build, the mixed Unicode case ran at 134.16 MiB/s versus Ghostty’s 141.92 MiB/s. Some math symbols triggered unnecessary grapheme boundary checks. Ember now batches U+27C0 through U+27FF. A test covers every scalar in this range with six preceding sequences. The test also checks an arrow outside the range that can join an emoji. The parser-only experiment increased from a median of 302.1 to 393.1 MiB/s across three trials of each build. The 0.8.0 comparison used fresh whole-terminal runs for both applications after this change. System load can differ between runs.
+In an earlier 0.8 build, the mixed Unicode case ran at 134.16 MiB/s versus Ghostty’s 141.92 MiB/s. Some math symbols triggered unnecessary grapheme boundary checks. Hioke now batches U+27C0 through U+27FF. A test covers every scalar in this range with six preceding sequences. The test also checks an arrow outside the range that can join an emoji. The parser-only experiment increased from a median of 302.1 to 393.1 MiB/s across three trials of each build. The 0.8.0 comparison used fresh whole-terminal runs for both applications after this change. System load can differ between runs.
 
 ### Integration checks
 
-- The [action comparison](docs/actions.md) covers the 88 names printed by Ghostty 1.4.0. All 80 Ember binding examples passed configuration validation.
+- The [action comparison](docs/actions.md) covers the 88 names printed by Ghostty 1.4.0. All 80 Hioke binding examples passed configuration validation.
 - On both native Wayland and X11 via XWayland, RADV, lavapipe and SwiftShader each passed all 153 Unicode replies and the device, Kitty and Sixel exchanges. A separate [Unicode demo](tools/unicode-demo.py) displayed joined text and color emoji on lavapipe. These cursor checks cannot certify every glyph position.
 - An [AT-SPI client](tools/accessibility-check.py) read text and the caret, checked concealment, opened a tab, switched to VT events, paused, resumed, cleared and closed the inspector, and saved a change to the history limit. No human screen-reader session was attempted.
 - On private Xvfb displays, lavapipe and SwiftShader each displayed at least three complete RGB animation cycles, a pause on green and a composited blue frame. On RADV Wayland, 20 cycles filled the 32 MiB screen budget with 128 frames, rejected frame 129 and released the data. RSS after deletion ranged from 62,904 to 63,676 KiB with 37 descriptors. Samples every 50 cycles in a separate 300-cycle image test ranged from 63,876 to 63,880 KiB with 37 descriptors.
@@ -170,8 +172,8 @@ A native Wayland run made 300 cycles of a 256 × 256 RGB upload, a Sixel image a
 A second native test verified replies for dark mode, mode 2031, character cell dimensions, device attributes, a direct Kitty graphics query, virtual placement capability, creation of a virtual parent and relative child, and cascading deletion. The device test expects the default font on a 1× display with 10 × 21 pixel cells. To repeat these on a desktop with DISPLAY unset, pass an unused output path for each log.
 
 ```sh
-env -u DISPLAY ./target/release/ember --no-config -e python3 tools/device-check.py /tmp/ember-device-results.txt
-env -u DISPLAY ./target/release/ember --no-config -e python3 tools/image-stress.py /tmp/ember-memory-results.txt
+env -u DISPLAY ./target/release/hioke --no-config -e python3 tools/device-check.py /tmp/hioke-device-results.txt
+env -u DISPLAY ./target/release/hioke --no-config -e python3 tools/image-stress.py /tmp/hioke-memory-results.txt
 ```
 
 Across versions 0.4 and 0.5, X11 integration checks exercised the Settings page, a local Zsh 5.9.2 executable, read-only mode, remapped keys, scrollback export, both image protocols, vertical tabs, and restoration from disk. Automatic restore brought back two tabs with three PTYs. Appending a manual snapshot produced six PTYs. Test state and user configuration were kept separate.
@@ -188,7 +190,7 @@ The 0.5.0 release binary had SHA-256 `0a04d77f222ef672ee2ce69d0e7f32e2d9416fefb3
 - The quick terminal passed top, bottom, left, right and center placement checks on KDE Wayland. The test read layer shell anchor and size requests from the protocol trace. A child replied from the same PID while hidden and visible, then exited while hidden. Across five top-panel cycles including focus-loss auto-hide, sampled RSS changed from 58,284 to 58,392 KiB with 36 descriptors. Three X11 bottom-panel cycles reported 61,240 and 61,236 KiB with 34 descriptors. The X11 check covered visibility and process continuity, without measuring placement.
 - A private X server exercised overview filtering, arrow navigation and clicking a thumbnail. Saved tab indices matched all three selections. A separate test inherited a percent-encoded directory with a space, showed progress indicators, and saved the bottom position, 45% depth and disabled auto-hide through Settings.
 - A private desktop notification service received no messages by default. With alerts enabled it received one notification for a burst of 64, then a later message with markup escaped. Progress updates did not generate alerts.
-- An isolated D-Bus service switched Ember on native Wayland from Daylight to Graphite. A child verified the initial preference, mode 2031, an unsolicited color-scheme update and both OSC 11 background values.
+- An isolated D-Bus service switched Hioke on native Wayland from Daylight to Graphite. A child verified the initial preference, mode 2031, an unsolicited color-scheme update and both OSC 11 background values.
 
 ## Earlier checks in 0.4 and 0.3
 
@@ -206,11 +208,11 @@ The 0.5.0 release binary had SHA-256 `0a04d77f222ef672ee2ce69d0e7f32e2d9416fefb3
 These checks open temporary windows. Run on a desktop with XWayland and native Wayland, Python 3.11+, Bash, xprop, PyGObject and dbus-run-session. The window test uses the test process’s X11 window IDs and checks focus. Leave focus with the test windows. Drop `--wayland` on an X11-only system. The theme and alert tests each use a private session bus. The native quick terminal test requires layer shell v4 or newer.
 
 ```sh
-python3 -I tools/geometry-check.py ./target/release/ember --modes
-python3 -I tools/geometry-check.py ./target/release/ember --modes --x11
-python3 -I tools/window-check.py ./target/release/ember --cycles 15 --wayland
-env -u DISPLAY python3 -I tools/portal-check.py ./target/release/ember
-python3 -I tools/notification-check.py ./target/release/ember
-python3 -I tools/quick-check.py ./target/release/ember --autohide --cycles 5
-python3 -I tools/quick-check.py ./target/release/ember --x11 --position bottom --cycles 3
+python3 -I tools/geometry-check.py ./target/release/hioke --modes
+python3 -I tools/geometry-check.py ./target/release/hioke --modes --x11
+python3 -I tools/window-check.py ./target/release/hioke --cycles 15 --wayland
+env -u DISPLAY python3 -I tools/portal-check.py ./target/release/hioke
+python3 -I tools/notification-check.py ./target/release/hioke
+python3 -I tools/quick-check.py ./target/release/hioke --autohide --cycles 5
+python3 -I tools/quick-check.py ./target/release/hioke --x11 --position bottom --cycles 3
 ```

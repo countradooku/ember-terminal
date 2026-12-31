@@ -1,4 +1,4 @@
-//! Ember's Wayland shell role adapter. Only XDG windows accept WM operations.
+//! Hioke's Wayland shell role adapter. Only XDG windows accept WM operations.
 use crate::platform::wayland::LayerEdge;
 use sctk::reexports::client::protocol::{
     wl_output::WlOutput, wl_seat::WlSeat, wl_surface::WlSurface,

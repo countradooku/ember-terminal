@@ -5,7 +5,7 @@ use bytemuck::{Pod, Zeroable};
 use cosmic_text::{
     Attrs, Buffer, Family, FontSystem, Metrics, Shaping, Style, SwashCache, SwashContent, Weight,
 };
-use ember_text::UnicodeSegmentation;
+use hioke_text::UnicodeSegmentation;
 use rustc_hash::FxHashMap;
 use std::sync::Arc;
 use wgpu as w;
@@ -184,9 +184,9 @@ impl Font {
         let [cw, ch] = self.cell;
         let width = cw * u32::from(style >> 3);
         if let Some((id, index)) = self.color_face
-            && ember_text::emoji(text)
+            && hioke_text::emoji(text)
             && let Some(font) = self.system.get_font(id)
-            && let Some(pixels) = ember_color::render(font.data(), index, text, width, ch)
+            && let Some(pixels) = hioke_color::render(font.data(), index, text, width, ch)
         {
             let Some(src) = Self::reserve(
                 &mut self.x,
@@ -339,7 +339,7 @@ const MAX_QUADS: usize = 1 << 20;
 
 struct InlineTexture {
     group: w::BindGroup,
-    image: std::sync::Weak<ember_graphics::Image>,
+    image: std::sync::Weak<hioke_graphics::Image>,
     palette: Option<Box<[u32; 256]>>,
 }
 pub struct Renderer {
@@ -399,7 +399,7 @@ impl Renderer {
                 .await
                 .with_context(|| format!("No {BACKEND:?} adapter with presentation support"))?;
             let info = adapter.get_info();
-            eprintln!("Ember · {:?} · {}", info.backend, info.name);
+            eprintln!("Hioke · {:?} · {}", info.backend, info.name);
             let limits = w::Limits::default().using_resolution(adapter.limits());
             let (device, queue) = adapter
                 .request_device(&w::DeviceDescriptor {
@@ -507,7 +507,7 @@ impl Renderer {
         });
         let vertices = Self::instances(&device, 256 * 1024);
         #[cfg(target_os = "macos")]
-        ember_macos::window::use_srgb(&window);
+        hioke_macos::window::use_srgb(&window);
         let mut system = font_system();
         let family = if system.db().faces().any(|f| {
             f.families
@@ -611,7 +611,7 @@ impl Renderer {
                 static WARNING: std::sync::Once = std::sync::Once::new();
                 WARNING.call_once(|| {
                     eprintln!(
-                        "Ember · This display surface does not support premultiplied transparency"
+                        "Hioke · This display surface does not support premultiplied transparency"
                     )
                 })
             }
@@ -712,8 +712,8 @@ impl Renderer {
     pub fn pad(&self) -> i32 {
         (self.padding as f64 * self.scale).round() as i32
     }
-    pub fn metrics(&self) -> ember_layout::Metrics {
-        ember_layout::Metrics {
+    pub fn metrics(&self) -> hioke_layout::Metrics {
+        hioke_layout::Metrics {
             cw: self.cw,
             ch: self.ch,
             pad: self.pad(),
@@ -783,8 +783,8 @@ impl Renderer {
             return;
         }
         if !extra.is_empty() {
-            let mut buf = [0; ember_text::CAPACITY];
-            let key = ember_text::encode(&mut buf, c, extra, None);
+            let mut buf = [0; hioke_text::CAPACITY];
+            let key = hioke_text::encode(&mut buf, c, extra, None);
             return self.word(pos, key, columns, style, rgb);
         }
         let style = (style & 3) | (u8::from(self.preview) << 2) | (columns.clamp(1, 2) << 3);
@@ -906,7 +906,7 @@ impl Renderer {
             return;
         }
         for cluster in s.graphemes(true) {
-            let columns = ember_text::cluster_width(cluster) as u8;
+            let columns = hioke_text::cluster_width(cluster) as u8;
             let w = i32::from(columns) * self.cw;
             if x + w > end {
                 break;
@@ -916,7 +916,7 @@ impl Renderer {
             }
             let mut chars = cluster.chars();
             let Some(first) = chars.next() else { continue };
-            let mut rest = [' '; ember_text::MARKS];
+            let mut rest = [' '; hioke_text::MARKS];
             let n = chars.zip(&mut rest).map(|(c, slot)| *slot = c).count();
             self.glyph((x, y), first, &rest[..n], columns, bold as u8, color);
             x += w;
@@ -925,11 +925,11 @@ impl Renderer {
     /// Reuse the glyph pipeline with an image texture for the marked instance.
     pub fn picture(
         &mut self,
-        p: &ember_graphics::Placement,
-        bounds: ember_layout::Rect,
+        p: &hioke_graphics::Placement,
+        bounds: hioke_layout::Rect,
         offset: i32,
         palette: Option<&[u32; 256]>,
-    ) -> Option<ember_layout::Rect> {
+    ) -> Option<hioke_layout::Rect> {
         if self.draw.len() >= MAX_QUADS {
             return None;
         }
@@ -1039,7 +1039,7 @@ impl Renderer {
         });
         let left = x.max(x0);
         let top = y.max(y0);
-        Some(ember_layout::Rect {
+        Some(hioke_layout::Rect {
             x: left,
             y: top,
             w: (x + width).min(x1) - left,
@@ -1048,7 +1048,7 @@ impl Renderer {
     }
     /// Reuse normal pane batches in a smaller Vulkan viewport. No capture,
     /// readback, extra render target or PTY resize is required.
-    pub fn thumbnail(&mut self, area: ember_layout::Rect, paint: impl FnOnce(&mut Self)) {
+    pub fn thumbnail(&mut self, area: hioke_layout::Rect, paint: impl FnOnce(&mut Self)) {
         let w = self.config.width;
         let h = self.config.height;
         if area.x < 0

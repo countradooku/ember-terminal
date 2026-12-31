@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 pub(super) struct Registration {
     generation: u64,
     bindings: BTreeMap<String, String>,
-    _worker: ember_desktop::Watch,
+    _worker: hioke_desktop::Watch,
 }
 
 impl Ui {
@@ -34,7 +34,7 @@ impl App {
         self.global = None;
         let generation = next_id();
         let proxy = self.proxy.clone();
-        match ember_desktop::shortcuts::start(map.clone(), move |id, token| {
+        match hioke_desktop::shortcuts::start(map.clone(), move |id, token| {
             let _ = proxy.send_event(AppEvent::Global(generation, id, token));
         }) {
             Ok(worker) => {
@@ -44,7 +44,7 @@ impl App {
                     _worker: worker,
                 })
             }
-            Err(e) => eprintln!("Ember · shortcut worker unavailable: {e}"),
+            Err(e) => eprintln!("Hioke · shortcut worker unavailable: {e}"),
         }
     }
 
@@ -108,7 +108,7 @@ impl App {
             .is_some_and(|state| state.tabs.iter().flat_map(|t| &t.panes).any(|p| p.id == id))
             && let Err(e) = self.reveal(el, None)
         {
-            eprintln!("Ember · cannot show quick terminal: {e}");
+            eprintln!("Hioke · cannot show quick terminal: {e}");
             return;
         }
         for ui in &mut self.windows {

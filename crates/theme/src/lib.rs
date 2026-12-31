@@ -3,7 +3,7 @@ use alacritty_terminal::{
     term::color::Colors,
     vte::ansi::{Color, Rgb},
 };
-use ember_config::Settings;
+use hioke_config::Settings;
 const ANSI: [u32; 16] = [
     0x262b35, 0xf48786, 0x93d6a5, 0xf2c078, 0x82b3ff, 0xcba6ff, 0x74d6d1, 0xd3dbeb, 0x79849b,
     0xffa5a2, 0xb0f0b2, 0xffdba0, 0xaccdff, 0xe1bbff, 0x99f4e3, 0xffffff,

@@ -119,17 +119,17 @@ mod system {
         cmd
     }
     pub fn reserved(scale: f64) -> [u32; 4] {
-        ember_macos::window::reserved_edges().map(|n| (n * scale).round() as u32)
+        hioke_macos::window::reserved_edges().map(|n| (n * scale).round() as u32)
     }
     pub fn titlebar(window: &Window) {
-        ember_macos::window::solid_titlebar(window, ember_paint::BAR);
+        hioke_macos::window::solid_titlebar(window, hioke_paint::BAR);
     }
     pub fn panel_shown(window: &Window) {
-        ember_macos::window::float_everywhere(window);
+        hioke_macos::window::float_everywhere(window);
         window.focus_window();
     }
     pub fn panel_hidden() {
-        ember_macos::window::hide_app()
+        hioke_macos::window::hide_app()
     }
     pub fn settings(window: &Window, s: &Settings) {
         window.set_option_as_alt(option(s))

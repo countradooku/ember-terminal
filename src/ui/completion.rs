@@ -31,7 +31,7 @@ pub(super) fn finish(
     let body = message(duration, status);
     let action = s.notify_on_command_finish_action.as_str();
     if matches!(action, "notify" | "both") {
-        ember_desktop::notify::send(pane.id, "Command finished", &body);
+        hioke_desktop::notify::send(pane.id, "Command finished", &body);
     }
     if matches!(action, "bell" | "both") {
         pane.bell = !focused;

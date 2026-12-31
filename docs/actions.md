@@ -1,10 +1,10 @@
 # Ghostty actions on Linux
 
-This crosswalk covers the action names printed by Ghostty 1.4.0 on Fedora 45. See its [action reference](https://ghostty.org/docs/config/keybind/reference) and the [Ember guide](../GUIDE.md#configuration) for arguments and defaults. To use an example, put the Ember value in quotes to the right of a key under `[bindings]`. The table examples need a `[key_tables.demo]` section.
+This crosswalk covers the action names printed by Ghostty 1.4.0 on Fedora 45. See its [action reference](https://ghostty.org/docs/config/keybind/reference) and the [Hioke guide](../GUIDE.md#configuration) for arguments and defaults. To use an example, put the Hioke value in quotes to the right of a key under `[bindings]`. The table examples need a `[key_tables.demo]` section.
 
 **Mapped** means the core operation is available. **Partial** indicates a difference in behavior or scope. **Platform** marks a toolkit or operating system dependency. **Excluded** identifies an intentional omission.
 
-| Ghostty action | Ember value | Scope | Notes |
+| Ghostty action | Hioke value | Scope | Notes |
 |---|---|---|---|
 | `ignore` | `ignore` | Mapped | Consume this key. |
 | `unbind` | `unbound` | Mapped | Pass through to the foreground program. |
@@ -66,14 +66,14 @@ This crosswalk covers the action names printed by Ghostty 1.4.0 on Fedora 45. Se
 | `equalize_splits` | `Equalize splits` | Mapped | Reset divider ratios. |
 | `reset_window_size` | `Reset window size` | Mapped | Return to the initial size. |
 | `inspector` | `inspector:show` | Partial | Show, hide or toggle. Cell inspection and a bounded control trace. No raw key log. |
-| `show_gtk_inspector` | — | Platform | Ember uses winit and has no GTK widget tree. |
+| `show_gtk_inspector` | — | Platform | Hioke uses winit and has no GTK widget tree. |
 | `show_on_screen_keyboard` | `show_on_screen_keyboard` | Partial | Renew IME input and request KWin activation. No guarantee that the keyboard appears. |
 | `open_config` | `open_config:new_window` | Mapped | Use VISUAL or EDITOR. Use os_open for the desktop handler. |
 | `reload_config` | `Reload configuration` | Mapped | Some options affect future panes. |
 | `close_surface` | `Close pane` | Mapped | Closing the last pane can close a tab or window. |
 | `close_tab` | `close_tab:other` | Mapped | Also accepts this and right. Bulk closure asks for confirmation. |
 | `close_window` | `Close window` | Mapped | Close the current window. |
-| `close_all_windows` | `Close all windows` | Partial | Deprecated no-op in the reference. Ember asks for confirmation and closes all windows in this instance. |
+| `close_all_windows` | `Close all windows` | Partial | Deprecated no-op in the reference. Hioke asks for confirmation and closes all windows in this instance. |
 | `toggle_maximize` | `Toggle maximize` | Mapped | Window manager controls the result. |
 | `toggle_fullscreen` | `Toggle fullscreen` | Mapped | Window manager controls the result. |
 | `toggle_window_decorations` | `Toggle window decorations` | Mapped | Compositor support varies. |
@@ -85,7 +85,7 @@ This crosswalk covers the action names printed by Ghostty 1.4.0 on Fedora 45. Se
 | `toggle_visibility` | — | Platform | macOS reference action. |
 | `toggle_background_opacity` | `Toggle background opacity` | Mapped | Requires compositor transparency. |
 | `check_for_updates` | — | Platform | macOS reference action. |
-| `undo` | — | Platform | macOS reference action. Closed PTYs are released in Ember. |
+| `undo` | — | Platform | macOS reference action. Closed PTYs are released in Hioke. |
 | `redo` | — | Platform | Paired with undo. |
 | `end_key_sequence` | `end_key_sequence` | Mapped | Send the buffered main-table keys except the final trigger. |
 | `activate_key_table` | `table:demo` | Mapped | Push a named table. |
@@ -100,7 +100,7 @@ This crosswalk covers the action names printed by Ghostty 1.4.0 on Fedora 45. Se
 From the repository root, run the following command with both executables available.
 
 ```sh
-python3 tools/action-check.py --ghostty ghostty --ember target/release/ember
+python3 tools/action-check.py --ghostty ghostty --hioke target/release/hioke
 ```
 
-The [check](../tools/action-check.py) compares every reference name and validates the example values through Ember’s configuration loader. It does not execute the actions. See the [release checks](../BENCHMARKS.md#release-checks-for-090) for the behaviors tested in live windows.
+The [check](../tools/action-check.py) compares every reference name and validates the example values through Hioke’s configuration loader. It does not execute the actions. See the [release checks](../BENCHMARKS.md#release-checks-for-090) for the behaviors tested in live windows.

@@ -1,5 +1,5 @@
 [package]
-name = "ember-color"
+name = "hioke-color"
 version.workspace = true
 edition.workspace = true
 license = "MIT"

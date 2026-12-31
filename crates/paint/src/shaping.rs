@@ -40,7 +40,7 @@ fn script(c: char) -> Option<Script> {
 }
 pub(super) fn word(
     cells: &[(Point, Cell)],
-    row: &ember_bidi::Row,
+    row: &hioke_bidi::Row,
     limit: usize,
     text: &mut String,
 ) -> Option<(usize, u8)> {
@@ -111,7 +111,7 @@ mod tests {
     fn word_spans_colors_but_stops_at_font_changes_and_grid_edges() {
         let mut line = cells("مرحبا123");
         let mut text = String::new();
-        let row = ember_bidi::Row::default();
+        let row = hioke_bidi::Row::default();
         assert_eq!(word(&line, &row, 80, &mut text), Some((4, 5)));
         assert_eq!(text, "مرحبا");
         line[2].1.flags |= F::INVERSE | F::UNDERLINE;
@@ -132,7 +132,7 @@ mod tests {
         line[0].1.push_zerowidth('ा');
         line[1].1.flags |= F::WIDE_CHAR_SPACER;
         let mut text = String::new();
-        let row = ember_bidi::Row::default();
+        let row = hioke_bidi::Row::default();
         assert_eq!(word(&line, &row, 3, &mut text), Some((1, 3)));
         assert_eq!(text, "काष");
     }

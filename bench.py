@@ -56,17 +56,17 @@ def worker(path, mib, runs):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--ember",default="./target/release/ember")
+    parser.add_argument("--hioke",default="./target/release/hioke")
     parser.add_argument("--ghostty",default="ghostty")
     parser.add_argument("--mib",type=int,default=16)
     parser.add_argument("--runs",type=int,default=5)
-    parser.add_argument("--only",choices=["ember","ghostty"])
+    parser.add_argument("--only",choices=["hioke","ghostty"])
     args=parser.parse_args()
     programs = {
       "ghostty":[args.ghostty,"--config-default-files=false","--gtk-single-instance=false",
                  "--window-padding-x=0","--window-padding-y=0","--window-width=120","--window-height=36","--font-family=Hack","--font-size=12",
                  "--scrollback-limit-lines=10000","--shell-integration=none"],
-      "ember":[args.ember,"--no-config","--grid","120x36"]
+      "hioke":[args.hioke,"--no-config","--grid","120x36"]
     }
     with tempfile.TemporaryDirectory() as tmp:
         for name,cmd in programs.items():

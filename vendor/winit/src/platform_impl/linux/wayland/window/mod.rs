@@ -12,7 +12,7 @@ use sctk::reexports::client::{Proxy, QueueHandle};
 use sctk::compositor::{CompositorState, Region, SurfaceData};
 use sctk::reexports::protocols::xdg::activation::v1::client::xdg_activation_v1::XdgActivationV1;
 use sctk::shell::xdg::window::WindowDecorations;
-// Ember: share input, IME, scale and Vulkan support across both surface roles.
+// Hioke: share input, IME, scale and Vulkan support across both surface roles.
 mod role;
 use role::Role as SctkWindow;
 use sctk::shell::WaylandSurface;
@@ -114,7 +114,7 @@ impl Window {
                     sctk::reexports::client::globals::BindError::NotPresent))))
             })?;
             let layer = shell.create_layer_surface(&queue_handle, surface.clone(),
-                Layer::Top, Some("ember-quick"), None);
+                Layer::Top, Some("hioke-quick"), None);
             // First configure measures the work area on the compositor-selected output.
             layer.set_anchor(Anchor::all());
             layer.set_size(0, 0);

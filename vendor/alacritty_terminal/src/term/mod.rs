@@ -280,7 +280,7 @@ pub struct Term<T> {
     pub prompt_title: bool,
     prompt_base:i64,
     marks:std::collections::VecDeque<(i64,Column,u8)>,
-    pub graphics: ember_graphics::Graphics,
+    pub graphics: hioke_graphics::Graphics,
     /// Terminal focus controlling the cursor shape.
     pub is_focused: bool,
 
@@ -1107,7 +1107,7 @@ impl<T: EventListener> Handler for Term<T> {
         let (w,h)=self.graphics.cell;
         self.event_proxy.send_event(Event::PtyWrite(format!("\x1b[6;{h};{w}t")))
     }
-    // Ember: deliver desktop hints without performing I/O inside the parser.
+    // Hioke: deliver desktop hints without performing I/O inside the parser.
     fn report_directory(&mut self, uri: &str) {
         self.event_proxy.send_event(Event::Directory(uri.to_owned()));
     }
@@ -1158,7 +1158,7 @@ impl<T: EventListener> Handler for Term<T> {
         if self.marks.len()>=8192 { self.marks.pop_front(); }
         self.marks.push_back(entry)
     }
-    // Ember: XTSMGRAPHICS register count and geometry.
+    // Hioke: XTSMGRAPHICS register count and geometry.
     fn graphics_attribute(&mut self, item: u16, action: u16, values: [u16; 2]) {
         let reply = self.graphics.graphics_attribute(item, action, values, self.columns(), self.screen_lines());
         self.event_proxy.send_event(Event::PtyWrite(reply));
@@ -1180,7 +1180,7 @@ impl<T: EventListener> Handler for Term<T> {
         if effect.right>0 {self.move_forward(effect.right)}
         self.mark_fully_damaged();
     }
-    // Ember: amortize grid indexing and cursor updates over a row. Complex
+    // Hioke: amortize grid indexing and cursor updates over a row. Complex
     // transitions are always handled by the original scalar implementation.
     fn input_str(&mut self, mut text: &str) {
         if self.mode.contains(TermMode::INSERT)
@@ -1208,7 +1208,7 @@ impl<T: EventListener> Handler for Term<T> {
                 used = n;
                 if n < limit && !text.as_bytes()[n].is_ascii() {
                     for c in text[n..].chars() {
-                        if ember_text::candidate(c) || used >= row.len() || row[used].flags.intersects(wide) { break; }
+                        if hioke_text::candidate(c) || used >= row.len() || row[used].flags.intersects(wide) { break; }
                         match c.width() {
                             Some(1) => {
                                 row[used] = Cell { c, fg: template.fg, bg: template.bg, extra: None, flags: template.flags };
@@ -1241,12 +1241,12 @@ impl<T: EventListener> Handler for Term<T> {
     /// A character to be displayed.
     #[inline(never)]
     fn input(&mut self, c: char) {
-        if ember_text::candidate(c) && self.mode.contains(TermMode::GRAPHEME)
+        if hioke_text::candidate(c) && self.mode.contains(TermMode::GRAPHEME)
             && self.extend_grapheme(c) {
             return;
         }
         // Number of cells the char will occupy.
-        let width = match ember_text::scalar_width(c) {
+        let width = match hioke_text::scalar_width(c) {
             Some(width) => width,
             None => return,
         };
@@ -1478,7 +1478,7 @@ impl<T: EventListener> Handler for Term<T> {
         trace!("Pushing `{mode:?}` keyboard mode into the stack");
 
         if self.keyboard_mode_stack.len() >= KEYBOARD_MODE_STACK_MAX_DEPTH {
-            // Ember: evict a keyboard mode from its own bounded stack.
+            // Hioke: evict a keyboard mode from its own bounded stack.
             let removed = self.keyboard_mode_stack.remove(0);
             trace!(
                 "Removing '{removed:?}' from bottom of keyboard mode stack that exceeds its \
@@ -1864,7 +1864,7 @@ impl<T: EventListener> Handler for Term<T> {
         trace!("Requested write of escape sequence for color code {prefix}: color[{index}]");
 
         let terminator = terminator.to_owned();
-        // Ember: capture dynamic overrides at query time so a synchronous
+        // Hioke: capture dynamic overrides at query time so a synchronous
         // reply does not need to re-lock the grid through the event loop.
         let current = self.colors[index];
         self.event_proxy.send_event(Event::ColorRequest(
@@ -2444,7 +2444,7 @@ impl<T: EventListener> Handler for Term<T> {
     fn set_title(&mut self, title: Option<String>) {
         trace!("Setting title to '{title:?}'");
 
-        // Ember: limit retained window titles, including the saved title stack.
+        // Hioke: limit retained window titles, including the saved title stack.
         let title = title.map(|s| s.chars().take(256).collect());
         self.title.clone_from(&title);
 

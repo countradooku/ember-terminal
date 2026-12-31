@@ -18,9 +18,9 @@ impl Ui {
                 .mode(0o600)
                 .open(path)?;
             f.write_all(if cfg!(target_os = "macos") {
-                b"# Ember settings. Press Command Shift comma in Ember to reload.\n".as_slice()
+                b"# Hioke settings. Press Command Shift comma in Hioke to reload.\n".as_slice()
             } else {
-                b"# Ember settings. Press Ctrl Shift L in Ember to reload.\n"
+                b"# Hioke settings. Press Ctrl Shift L in Hioke to reload.\n"
             })?;
             f.sync_all()?;
         }
@@ -62,7 +62,7 @@ impl Ui {
             self.s.line_height,
             self.s.padding,
         );
-        self.theme = ember_settings::active_theme(&self.s, self.scheme);
+        self.theme = hioke_settings::active_theme(&self.s, self.scheme);
         for t in &mut self.tabs {
             for p in &mut t.panes {
                 p.apply_settings(&self.s, &self.theme)

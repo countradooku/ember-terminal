@@ -36,7 +36,7 @@ define_class!(
     // SAFETY: NSObject has no subclassing requirements.
     #[unsafe(super(NSObject))]
     #[thread_kind = MainThreadOnly]
-    #[name = "EmberMenuTarget"]
+    #[name = "HiokeMenuTarget"]
     #[ivars = Box<dyn Fn(usize)>]
     struct Target;
     unsafe impl NSObjectProtocol for Target {}

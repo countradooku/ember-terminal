@@ -580,7 +580,7 @@ impl<const OSC_RAW_BUF_SIZE: usize> Parser<OSC_RAW_BUF_SIZE> {
                 return;
             }
         }
-        // Ember: an unterminated OSC must not consume unbounded memory.
+        // Hioke: an unterminated OSC must not consume unbounded memory.
         #[cfg(feature = "std")]
         if self.osc_raw.len() >= 65536 { return; }
         self.osc_raw.push(byte);
@@ -642,10 +642,10 @@ impl<const OSC_RAW_BUF_SIZE: usize> Parser<OSC_RAW_BUF_SIZE> {
             return 1;
         }
 
-        // Ember: runtime-dispatched AVX2/SSE4.2 with a portable fallback.
-        #[cfg(feature = "ember-simd")]
+        // Hioke: runtime-dispatched AVX2/SSE4.2 with a portable fallback.
+        #[cfg(feature = "hioke-simd")]
         let parsed = simdutf8::compat::from_utf8(&bytes[..plain_chars]);
-        #[cfg(not(feature = "ember-simd"))]
+        #[cfg(not(feature = "hioke-simd"))]
         let parsed = str::from_utf8(&bytes[..plain_chars]);
         match parsed {
             Ok(parsed) => {
@@ -761,13 +761,13 @@ impl<const OSC_RAW_BUF_SIZE: usize> Parser<OSC_RAW_BUF_SIZE> {
     /// Handle ground dispatch of print/execute for all characters in a string.
     #[inline]
     fn ground_dispatch<P: Perform>(performer: &mut P, text: &str) {
-        // Ember: dispatch contiguous printable spans without changing UTF-8 boundaries.
+        // Hioke: dispatch contiguous printable spans without changing UTF-8 boundaries.
         let bytes = text.as_bytes();
         let mut start = 0;
-        #[cfg(not(feature = "ember-simd"))]
+        #[cfg(not(feature = "hioke-simd"))]
         let mut i = 0;
-        #[cfg(feature = "ember-simd")]
-        let mut i = ember_scan::scan(bytes, |i,mut candidates|{
+        #[cfg(feature = "hioke-simd")]
+        let mut i = hioke_scan::scan(bytes, |i,mut candidates|{
             while candidates != 0 {
                 let j = i + candidates.trailing_zeros() as usize;
                 candidates &= candidates - 1;
@@ -826,7 +826,7 @@ enum State {
 /// referenced if something isn't clear. If the site disappears at some point in
 /// the future, consider checking archive.org.
 pub trait Perform {
-    /// Ember: receive a non-empty run of printable text.
+    /// Hioke: receive a non-empty run of printable text.
     fn print_str(&mut self, text: &str) {
         for c in text.chars() { self.print(c); }
     }

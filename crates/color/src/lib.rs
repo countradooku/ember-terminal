@@ -351,9 +351,9 @@ mod tests {
         assert!(render(&[0; 512], 0, "🙃", 32768, 32768).is_none());
     }
     #[test]
-    #[ignore = "requires a COLRv1 Noto Color Emoji font at EMBER_TEST_EMOJI"]
+    #[ignore = "requires a COLRv1 Noto Color Emoji font at HIOKE_TEST_EMOJI"]
     fn installed_color_font() {
-        let data = std::fs::read(std::env::var("EMBER_TEST_EMOJI").unwrap()).unwrap();
+        let data = std::fs::read(std::env::var("HIOKE_TEST_EMOJI").unwrap()).unwrap();
         for word in ["😃", "🚀", "🍎", "👩🏾‍💻", "🇷🇴", "🌈", "❤️", "1️⃣", "👨‍👩‍👧‍👦"]
         {
             let pixels = render(&data, 0, word, 32, 34).unwrap_or_else(|| panic!("{word}"));

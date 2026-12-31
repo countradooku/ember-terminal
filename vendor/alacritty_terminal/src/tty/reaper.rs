@@ -1,4 +1,4 @@
-//! Ember: asynchronously reap only children transferred from closed PTYs.
+//! Hioke: asynchronously reap only children transferred from closed PTYs.
 //! A single SIGCHLD receiver sleeps even if a detached job runs indefinitely.
 
 use std::io::{self, Read, Write};
@@ -23,7 +23,7 @@ impl Reaper {
         let pending = Arc::new(Mutex::new(Vec::<Child>::new()));
         let children = pending.clone();
         let worker = thread::Builder::new()
-            .name("ember-reap".into())
+            .name("hioke-reap".into())
             .spawn(move || {
                 let mut buf = [0; 512];
                 loop {

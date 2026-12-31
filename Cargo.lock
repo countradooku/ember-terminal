@@ -167,8 +167,8 @@ version = "0.26.0"
 dependencies = [
  "base64",
  "bitflags 2.13.4",
- "ember-graphics",
- "ember-text",
+ "hioke-graphics",
+ "hioke-text",
  "home",
  "libc",
  "log",
@@ -781,20 +781,20 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d8b14ccef22fc6f5a8f4d7d768562a182c04ce9a3b3157b91390b52ddfdf1a76"
 
 [[package]]
-name = "ember-access"
+name = "hioke-access"
 version = "0.11.0"
 dependencies = [
  "accesskit",
  "accesskit_winit",
  "alacritty_terminal",
- "ember-bidi",
- "ember-layout",
- "ember-text",
+ "hioke-bidi",
+ "hioke-layout",
+ "hioke-text",
  "winit",
 ]
 
 [[package]]
-name = "ember-bidi"
+name = "hioke-bidi"
 version = "0.11.0"
 dependencies = [
  "alacritty_terminal",
@@ -803,7 +803,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "ember-color"
+name = "hioke-color"
 version = "0.11.0"
 dependencies = [
  "rustybuzz",
@@ -812,7 +812,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "ember-config"
+name = "hioke-config"
 version = "0.11.0"
 dependencies = [
  "anyhow",
@@ -822,39 +822,39 @@ dependencies = [
 ]
 
 [[package]]
-name = "ember-copy"
+name = "hioke-copy"
 version = "0.11.0"
 dependencies = [
  "alacritty_terminal",
  "anyhow",
- "ember-config",
- "ember-theme",
+ "hioke-config",
+ "hioke-theme",
 ]
 
 [[package]]
-name = "ember-desktop"
+name = "hioke-desktop"
 version = "0.11.0"
 dependencies = [
  "anyhow",
  "dbus",
- "ember-macos",
+ "hioke-macos",
  "rustix 1.1.7",
 ]
 
 [[package]]
-name = "ember-gpu"
+name = "hioke-gpu"
 version = "0.11.0"
 dependencies = [
  "anyhow",
  "bytemuck",
  "cosmic-text",
- "ember-color",
- "ember-config",
- "ember-graphics",
- "ember-layout",
- "ember-macos",
- "ember-text",
- "ember-wallpaper",
+ "hioke-color",
+ "hioke-config",
+ "hioke-graphics",
+ "hioke-layout",
+ "hioke-macos",
+ "hioke-text",
+ "hioke-wallpaper",
  "rustc-hash 2.1.5",
  "unicode-width",
  "wgpu",
@@ -862,19 +862,19 @@ dependencies = [
 ]
 
 [[package]]
-name = "ember-graphics"
+name = "hioke-graphics"
 version = "0.11.0"
 dependencies = [
  "anyhow",
  "base64-simd",
- "ember-macos",
+ "hioke-macos",
  "flate2",
  "png",
  "rustix 1.1.7",
 ]
 
 [[package]]
-name = "ember-input"
+name = "hioke-input"
 version = "0.11.0"
 dependencies = [
  "alacritty_terminal",
@@ -883,11 +883,11 @@ dependencies = [
 ]
 
 [[package]]
-name = "ember-layout"
+name = "hioke-layout"
 version = "0.11.0"
 
 [[package]]
-name = "ember-macos"
+name = "hioke-macos"
 version = "0.11.0"
 dependencies = [
  "block2 0.6.2",
@@ -904,84 +904,84 @@ dependencies = [
 ]
 
 [[package]]
-name = "ember-motion"
+name = "hioke-motion"
 version = "0.11.0"
 
 [[package]]
-name = "ember-paint"
+name = "hioke-paint"
 version = "0.11.0"
 dependencies = [
  "alacritty_terminal",
- "ember-bidi",
- "ember-gpu",
- "ember-graphics",
- "ember-layout",
- "ember-motion",
- "ember-session",
- "ember-theme",
+ "hioke-bidi",
+ "hioke-gpu",
+ "hioke-graphics",
+ "hioke-layout",
+ "hioke-motion",
+ "hioke-session",
+ "hioke-theme",
  "unicode-script",
 ]
 
 [[package]]
-name = "ember-restore"
+name = "hioke-restore"
 version = "0.11.0"
 dependencies = [
  "anyhow",
- "ember-layout",
+ "hioke-layout",
  "serde",
  "toml",
 ]
 
 [[package]]
-name = "ember-scan"
+name = "hioke-scan"
 version = "0.1.0"
 
 [[package]]
-name = "ember-session"
+name = "hioke-session"
 version = "0.11.0"
 dependencies = [
  "alacritty_terminal",
  "anyhow",
- "ember-config",
- "ember-layout",
- "ember-macos",
- "ember-theme",
+ "hioke-config",
+ "hioke-layout",
+ "hioke-macos",
+ "hioke-theme",
  "rustix 1.1.7",
 ]
 
 [[package]]
-name = "ember-settings"
+name = "hioke-settings"
 version = "0.11.0"
 dependencies = [
- "ember-config",
- "ember-gpu",
- "ember-layout",
- "ember-motion",
- "ember-theme",
+ "hioke-config",
+ "hioke-gpu",
+ "hioke-layout",
+ "hioke-motion",
+ "hioke-theme",
  "winit",
 ]
 
 [[package]]
-name = "ember-term"
+name = "hioke-term"
 version = "0.11.0"
 dependencies = [
  "alacritty_terminal",
  "anyhow",
  "arboard",
- "ember-access",
- "ember-config",
- "ember-copy",
- "ember-desktop",
- "ember-gpu",
- "ember-input",
- "ember-layout",
- "ember-macos",
- "ember-paint",
- "ember-restore",
- "ember-session",
- "ember-settings",
- "ember-text",
- "ember-theme",
+ "hioke-access",
+ "hioke-config",
+ "hioke-copy",
+ "hioke-desktop",
+ "hioke-gpu",
+ "hioke-input",
+ "hioke-layout",
+ "hioke-macos",
+ "hioke-paint",
+ "hioke-restore",
+ "hioke-session",
+ "hioke-settings",
+ "hioke-text",
+ "hioke-theme",
  "pollster",
  "regex",
  "rustix 1.1.7",
@@ -990,7 +990,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "ember-text"
+name = "hioke-text"
 version = "0.11.0"
 dependencies = [
  "unicode-properties",
@@ -999,19 +999,19 @@ dependencies = [
 ]
 
 [[package]]
-name = "ember-theme"
+name = "hioke-theme"
 version = "0.11.0"
 dependencies = [
  "alacritty_terminal",
- "ember-config",
+ "hioke-config",
 ]
 
 [[package]]
-name = "ember-wallpaper"
+name = "hioke-wallpaper"
 version = "0.11.0"
 dependencies = [
  "anyhow",
- "ember-config",
+ "hioke-config",
  "png",
  "rustix 1.1.7",
  "zune-jpeg",
@@ -3127,7 +3127,7 @@ dependencies = [
  "arrayvec",
  "bitflags 2.13.4",
  "cursor-icon",
- "ember-scan",
+ "hioke-scan",
  "log",
  "memchr",
  "serde",

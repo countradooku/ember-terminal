@@ -72,7 +72,7 @@ impl App {
                 (ChosenWindow(kind, ui.window.id()), desc, "")
             })
             .collect();
-        ensure!(!menu.is_empty(), "No other Ember window in this instance");
+        ensure!(!menu.is_empty(), "No other Hioke window in this instance");
         let ui = &mut self.windows[index];
         ui.menu = menu;
         ui.menu_name = if kind == Destination::Focus {

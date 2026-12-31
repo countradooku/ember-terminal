@@ -6,14 +6,14 @@ pub use crate::system::shortcuts::start;
 pub type Config = BTreeMap<String, String>;
 pub(crate) fn description(id: &str) -> Option<&'static str> {
     Some(match id {
-        "toggle_quick_terminal" => "Toggle Ember quick terminal",
-        "activate" => "Show Ember",
-        "new_window" => "Open a new Ember window",
-        "new_tab" => "Open a new Ember tab",
-        "next_tab" => "Show the next Ember tab",
-        "previous_tab" => "Show the previous Ember tab",
-        "command_palette" => "Open the Ember command palette",
-        "settings" => "Open Ember settings",
+        "toggle_quick_terminal" => "Toggle Hioke quick terminal",
+        "activate" => "Show Hioke",
+        "new_window" => "Open a new Hioke window",
+        "new_tab" => "Open a new Hioke tab",
+        "next_tab" => "Show the next Hioke tab",
+        "previous_tab" => "Show the previous Hioke tab",
+        "command_palette" => "Open the Hioke command palette",
+        "settings" => "Open Hioke settings",
         _ => return None,
     })
 }

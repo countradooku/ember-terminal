@@ -1,15 +1,15 @@
 [Desktop Entry]
 Type=Application
-Name=Ember
+Name=Hioke
 GenericName=Terminal Emulator
 Comment=Open a Linux terminal with Vulkan rendering
-Icon=ember
-Exec=ember
-TryExec=ember
+Icon=hioke
+Exec=hioke
+TryExec=hioke
 Terminal=false
 Categories=System;TerminalEmulator;
 Keywords=shell;terminal;console;command;
-StartupWMClass=ember
+StartupWMClass=hioke
 X-TerminalArgExec=-e
 X-TerminalArgDir=--working-directory=
 X-TerminalArgTitle=--title=
@@ -19,8 +19,8 @@ Actions=Fresh;Quick;
 
 [Desktop Action Fresh]
 Name=New Window Without Restoring Sessions
-Exec=ember --fresh
+Exec=hioke --fresh
 
 [Desktop Action Quick]
 Name=Toggle Quick Terminal
-Exec=ember --quick-terminal
+Exec=hioke --quick-terminal

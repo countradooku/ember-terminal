@@ -1,7 +1,7 @@
 #![forbid(unsafe_code)]
 //! A workspace stores geometry and working directories. No executable fields.
 use anyhow::{Context, Result, ensure};
-use ember_layout::Split;
+use hioke_layout::Split;
 use serde::{Deserialize, Serialize};
 use std::{
     fs::{self, File},
@@ -255,9 +255,22 @@ pub fn path(auto: bool) -> Result<PathBuf> {
         .filter(|p| p.is_absolute())
         .or_else(|| std::env::var_os("HOME").map(|v| PathBuf::from(v).join(".local/state")))
         .context("no state directory")?;
-    Ok(root
-        .join("ember")
-        .join(if auto { "last.toml" } else { "saved.toml" }))
+    Ok(state_dir(&root).join(if auto { "last.toml" } else { "saved.toml" }))
+}
+
+// Keep all snapshots and the autosave lock together during an upgrade.
+fn state_dir(root: &Path) -> PathBuf {
+    let current = root.join("hioke");
+    let previous = root.join("ember");
+    if matches!(current.try_exists(), Ok(false))
+        && ["last.toml", "saved.toml", "windows.toml"]
+            .iter()
+            .any(|file| previous.join(file).is_file())
+    {
+        previous
+    } else {
+        current
+    }
 }
 pub fn claim(path: &Path) -> Result<File> {
     fs::create_dir_all(path.parent().context("state directory")?)?;
@@ -329,7 +342,7 @@ mod tests {
             fullscreen: false,
         });
         let dir = std::env::temp_dir().join(format!(
-            "ember-test-{}-{}",
+            "hioke-test-{}-{}",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)

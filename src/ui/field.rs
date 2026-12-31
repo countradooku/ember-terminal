@@ -1,5 +1,5 @@
 use super::*;
-use ember_text::field::{Field, width};
+use hioke_text::field::{Field, width};
 
 impl Ui {
     pub(super) fn field_key(&mut self, key: &Key<&str>) -> bool {

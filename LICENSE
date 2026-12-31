@@ -20,5 +20,5 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-This license applies to original Ember code. See README.md and THIRD-PARTY.txt
+This license applies to original Hioke (formerly Ember) code. See README.md and THIRD-PARTY.txt
 for separately licensed code including crates/input/src/keyboard.rs and vendor/.

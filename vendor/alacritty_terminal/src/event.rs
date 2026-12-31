@@ -12,7 +12,7 @@ use crate::vte::ansi::Rgb;
 /// itself.
 #[derive(Clone)]
 pub enum Event {
-    // Ember desktop hints. Debug output deliberately omits payloads.
+    // Hioke desktop hints. Debug output deliberately omits payloads.
     ShellPrompt,
     CommandFinished(std::time::Duration, Option<u16>),
     Progress(u8, Option<u8>),

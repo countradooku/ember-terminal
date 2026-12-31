@@ -1,5 +1,5 @@
 use super::*;
-use ember_restore::{SavedTab, Workspace, encode, path};
+use hioke_restore::{SavedTab, Workspace, encode, path};
 
 impl Ui {
     pub(super) fn snapshot(&self) -> Workspace {
@@ -42,7 +42,7 @@ impl Ui {
             self.window.outer_position().ok().map(|pos| [pos.x, pos.y])
         };
         Workspace {
-            window: Some(ember_restore::WindowState {
+            window: Some(hioke_restore::WindowState {
                 size: self.normal_size,
                 font_size: (font != self.s.font_size).then_some(font),
                 maximized,

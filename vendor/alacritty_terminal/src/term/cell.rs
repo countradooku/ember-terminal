@@ -163,7 +163,7 @@ impl Cell {
     #[inline]
     pub fn push_zerowidth(&mut self, character: char) {
         let extra = self.extra.get_or_insert(Default::default());
-        // Ember: bound combining marks on a single cell.
+        // Hioke: bound combining marks on a single cell.
         if extra.zerowidth.len() < 16 { Arc::make_mut(extra).zerowidth.push(character); }
     }
 

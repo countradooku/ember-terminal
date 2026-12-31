@@ -1,9 +1,9 @@
 [package]
-name = "ember-macos"
+name = "hioke-macos"
 version.workspace = true
 edition.workspace = true
 license = "MIT"
-description = "The AppKit, Carbon and libproc calls behind Ember on macOS"
+description = "The AppKit, Carbon and libproc calls behind Hioke on macOS"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 libc = "0.2"

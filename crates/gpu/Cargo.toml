@@ -1,11 +1,11 @@
 [package]
-name = "ember-gpu"
+name = "hioke-gpu"
 version.workspace = true
 edition.workspace = true
 license = "MIT"
 
 [dependencies]
-ember-layout.workspace = true
+hioke-layout.workspace = true
 anyhow.workspace = true
 bytemuck.workspace = true
 cosmic-text.workspace = true
@@ -13,12 +13,12 @@ rustc-hash.workspace = true
 unicode-width.workspace = true
 wgpu.workspace = true
 winit.workspace = true
-ember-graphics = {path="../graphics"}
+hioke-graphics = {path="../graphics"}
 
-ember-wallpaper = {path="../wallpaper"}
-ember-config.workspace = true
-ember-text = { path = "../text" }
-ember-color = { path = "../color" }
+hioke-wallpaper = {path="../wallpaper"}
+hioke-config.workspace = true
+hioke-text = { path = "../text" }
+hioke-color = { path = "../color" }
 
 [target.'cfg(target_os = "macos")'.dependencies]
-ember-macos.workspace = true
+hioke-macos.workspace = true

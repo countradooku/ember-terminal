@@ -23,7 +23,7 @@ use sctk::reexports::protocols::xdg::shell::client::xdg_toplevel::ResizeEdge as 
 use sctk::compositor::{CompositorState, Region, SurfaceData, SurfaceDataExt};
 use sctk::seat::pointer::{PointerDataExt, ThemedPointer};
 use sctk::shell::xdg::window::{DecorationMode, WindowConfigure};
-// Ember: a layer has its own configure sequence and no XDG decorations.
+// Hioke: a layer has its own configure sequence and no XDG decorations.
 use super::role::Role as Window;
 use sctk::shell::xdg::XdgSurface;
 use sctk::shell::WaylandSurface;

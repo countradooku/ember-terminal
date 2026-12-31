@@ -1,5 +1,5 @@
 use super::*;
-use ember_access as a;
+use hioke_access as a;
 pub(super) fn label(overlay: Overlay, menu_name: &'static str) -> &'static str {
     match overlay {
         Overlay::Commands => menu_name,
@@ -37,7 +37,7 @@ impl Ui {
         };
         let mut tree = a::WindowTree::new(
             if self.window_label.is_empty() {
-                "Ember"
+                "Hioke"
             } else {
                 &self.window_label
             },

@@ -4,7 +4,7 @@ mod commands;
 mod completion;
 mod field;
 use clipboard::AfterExport;
-use ember_config::CopyFormat;
+use hioke_config::CopyFormat;
 mod icons;
 mod inspect;
 #[cfg(target_os = "macos")]
@@ -25,13 +25,13 @@ use alacritty_terminal::{
 };
 use anyhow::{Result, ensure};
 use arboard::Clipboard;
-use ember_gpu::Renderer;
-use ember_input as input;
-use ember_layout::{Rect, Split};
-use ember_paint::*;
-use ember_session::*;
-use ember_settings::{Editor, Outcome};
-use ember_theme::Theme;
+use hioke_gpu::Renderer;
+use hioke_input as input;
+use hioke_layout::{Rect, Split};
+use hioke_paint::*;
+use hioke_session::*;
+use hioke_settings::{Editor, Outcome};
+use hioke_theme::Theme;
 use platform::Kind;
 use std::{
     path::PathBuf,
@@ -294,7 +294,7 @@ enum Drag {
     Mouse(u8),
 }
 pub struct Ui {
-    access: std::cell::RefCell<ember_access::Adapter>,
+    access: std::cell::RefCell<hioke_access::Adapter>,
     access_active: bool,
     access_pending: bool,
     access_next: Instant,
@@ -327,7 +327,7 @@ pub struct Ui {
     mode_on_map: Option<(bool, bool)>,
     focused: bool,
     overlay: Overlay,
-    query: ember_text::field::Field,
+    query: hioke_text::field::Field,
     pending_paste: Option<(u64, Vec<u8>)>,
     choice: usize,
     menu: Vec<Entry>,
@@ -354,7 +354,7 @@ pub struct Ui {
 }
 impl Ui {
     fn empty(
-        access: ember_access::Adapter,
+        access: hioke_access::Adapter,
         window: Arc<Window>,
         mut r: Renderer,
         settings: Settings,
@@ -449,7 +449,7 @@ impl Ui {
             return;
         }
         self.scheme = scheme;
-        self.theme = ember_settings::active_theme(&self.s, scheme);
+        self.theme = hioke_settings::active_theme(&self.s, scheme);
         for tab in &self.tabs {
             for p in &tab.panes {
                 p.apply_theme(&self.theme)
@@ -568,7 +568,7 @@ impl Ui {
         }
         if self.window_label.is_empty() {
             self.window
-                .set_title(&format!("{}  ·  Ember", self.tabs[self.tab].name()))
+                .set_title(&format!("{}  ·  Hioke", self.tabs[self.tab].name()))
         } else {
             self.window.set_title(&self.window_label)
         }
@@ -802,7 +802,7 @@ impl Ui {
             }
             Event::Progress(..) => {}
             Event::Notification(title, body) if self.s.desktop_notifications => {
-                ember_desktop::notify::send(p.id, &title, &body);
+                hioke_desktop::notify::send(p.id, &title, &body);
                 p.bell = !active || !self.focused;
             }
             Event::Bell => {
@@ -919,7 +919,7 @@ impl Ui {
             Keyboard => {
                 self.window.set_ime_allowed(false);
                 self.window.set_ime_allowed(true);
-                if let Err(e) = ember_desktop::request_keyboard() {
+                if let Err(e) = hioke_desktop::request_keyboard() {
                     self.alert(e.to_string())
                 }
             }
@@ -932,12 +932,12 @@ impl Ui {
                 self.inspector.trace = None;
                 self.active().focus(false);
                 self.editor = Some(Editor::new(&self.s, self.r.size, self.r.families()));
-                self.r.configure(ember_config::DEFAULT_FONT, 14., 1.4, 8);
+                self.r.configure(hioke_config::DEFAULT_FONT, 14., 1.4, 8);
                 self.held.clear();
                 self.drag = Drag::None;
                 self.window.set_ime_allowed(false);
                 self.window.set_cursor(CursorIcon::Default);
-                self.window.set_title("Settings  ·  Ember");
+                self.window.set_title("Settings  ·  Hioke");
             }
             Palette => {
                 self.menu_name = "Command";
@@ -1972,7 +1972,7 @@ impl Ui {
                     self.r
                         .appearance(&editor.draft.font_features, editor.draft.background_opacity);
                     editor.draw(&mut self.r, self.pointer);
-                    self.r.present(&self.window, ember_settings::BG)?;
+                    self.r.present(&self.window, hioke_settings::BG)?;
                     if editor.animating() {
                         self.window.request_redraw()
                     }
@@ -2019,7 +2019,7 @@ impl Ui {
         let size = if outcome == Outcome::Save {
             self.toggle_opacity = false;
             self.s = editor.draft;
-            self.theme = ember_settings::active_theme(&self.s, self.scheme);
+            self.theme = hioke_settings::active_theme(&self.s, self.scheme);
             for t in &mut self.tabs {
                 for p in &mut t.panes {
                     p.apply_settings(&self.s, &self.theme)

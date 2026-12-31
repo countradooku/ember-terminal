@@ -85,7 +85,7 @@ impl Owner {
                 && meta.uid() == rustix::process::geteuid().as_raw(),
             "Quick terminal requires a private runtime directory owned by this user"
         );
-        let path = dir.join(format!("ember-quick-{key:x}.sock"));
+        let path = dir.join(format!("hioke-quick-{key:x}.sock"));
         let lock = lock_file(&path.with_extension("lock"))?;
         match lock.try_lock() {
             Ok(()) => {}
@@ -135,7 +135,7 @@ impl Owner {
     pub fn listen(&self, send: impl Fn(Visibility) -> bool + Send + 'static) -> Result<()> {
         let socket = self.socket.try_clone()?;
         std::thread::Builder::new()
-            .name("ember-quick".into())
+            .name("hioke-quick".into())
             .spawn(move || {
                 let mut data = [0u8; 2];
                 loop {
@@ -163,7 +163,7 @@ mod tests {
     fn one_owner_and_fixed_requests() {
         let dir = std::env::temp_dir().join(format!(
             // Socket paths are limited to about 100 bytes on macOS.
-            "ember-{}-{:x}",
+            "hioke-{}-{:x}",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
