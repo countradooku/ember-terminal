@@ -20,6 +20,11 @@ mod system {
         let attrs = WindowAttributesExtWayland::with_name(attrs, class, class);
         WindowAttributesExtX11::with_name(attrs, class, class)
     }
+    // X11 clients supply _NET_WM_ICON. Wayland resolves the desktop entry by app ID.
+    pub fn x11_icon() -> Option<winit::window::Icon> {
+        let bitmap = hioke_wallpaper::decode(include_bytes!("../../packaging/hioke.png")).ok()?;
+        winit::window::Icon::from_rgba(bitmap.rgba, bitmap.width, bitmap.height).ok()
+    }
     pub fn layer(attrs: WindowAttributes, edge: LayerEdge, percent: u8) -> WindowAttributes {
         attrs.with_layer_surface(edge, percent)
     }

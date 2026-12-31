@@ -61,7 +61,8 @@ fn size(w: usize, h: usize) -> Result<usize> {
     );
     Ok(w * h)
 }
-fn decode(bytes: &[u8]) -> Result<Bitmap> {
+/// Decode a PNG or JPEG as RGBA pixels, including embedded application assets.
+pub fn decode(bytes: &[u8]) -> Result<Bitmap> {
     if bytes.starts_with(&[0xff, 0xd8]) {
         let options = DecoderOptions::default()
             .set_max_width(SIDE)

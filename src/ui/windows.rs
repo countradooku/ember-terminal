@@ -131,6 +131,10 @@ impl App {
             .with_inner_size(LogicalSize::new(1080., 710.))
             .with_min_inner_size(LogicalSize::new(250., 140.));
         attrs = platform::attributes(attrs, &self.class, &self.settings);
+        #[cfg(not(target_os = "macos"))]
+        if !platform::wayland(el) {
+            attrs = attrs.with_window_icon(platform::x11_icon());
+        }
         if let Some(size) = size {
             attrs = attrs.with_inner_size(size)
         }

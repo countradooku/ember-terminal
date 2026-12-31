@@ -36,6 +36,7 @@ else
 install:
 	install -Dm755 "$(BINARY)" "$(DESTDIR)$(PREFIX)/bin/hioke"
 	install -Dm644 packaging/hioke.desktop "$(DESTDIR)$(PREFIX)/share/applications/hioke.desktop"
+	install -Dm644 packaging/hioke.png "$(DESTDIR)$(PREFIX)/share/icons/hicolor/128x128/apps/hioke.png"
 	install -Dm644 packaging/hioke.svg "$(DESTDIR)$(PREFIX)/share/icons/hicolor/scalable/apps/hioke.svg"
 	install -d "$(DESTDIR)$(PREFIX)/share/doc/hioke"
 	install -m644 LICENSE THIRD-PARTY.txt THEMES.txt config.example.toml README.md GUIDE.md MACOS.md COMPATIBILITY.md BENCHMARKS.md benchmark*.json "$(DESTDIR)$(PREFIX)/share/doc/hioke/"

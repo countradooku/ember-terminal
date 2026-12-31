@@ -1,15 +1,31 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 128 128">
+  <title>Hioke</title>
   <defs>
-    <linearGradient id="slate" x2="0" y2="1">
-      <stop stop-color="#303848"/><stop offset="1" stop-color="#101318"/>
+    <linearGradient id="tile" x1="0" y1="0" x2="0.35" y2="1">
+      <stop stop-color="#343446"/>
+      <stop offset="0.55" stop-color="#20202e"/>
+      <stop offset="1" stop-color="#101018"/>
     </linearGradient>
-    <linearGradient id="spark" x2=".7" y2="1">
-      <stop stop-color="#ffe8ac"/><stop offset=".48" stop-color="#ffb478"/><stop offset="1" stop-color="#ff795c"/>
+    <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#656274"/>
+      <stop offset="1" stop-color="#252437"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.75" r="0.55">
+      <stop stop-color="#ff6934" stop-opacity="0.22"/>
+      <stop offset="1" stop-color="#ff6934" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="flame" x1="0.32" y1="0" x2="0.63" y2="1">
+      <stop stop-color="#ffe4a0"/>
+      <stop offset="0.48" stop-color="#ffaa62"/>
+      <stop offset="1" stop-color="#ff603a"/>
     </linearGradient>
   </defs>
-  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#slate)" stroke="#4a5160" stroke-width="8"/>
-  <g transform="translate(512 512) scale(7.2) translate(-66.5 -65)">
-    <path d="M37 39L65 64L37 89" fill="none" stroke="url(#spark)" stroke-linejoin="round" stroke-linecap="round" stroke-width="13"/>
-    <path d="M72 90H96" stroke="#74d6d1" stroke-linecap="round" stroke-width="10"/>
+  <g transform="translate(9.6 9.6) scale(0.85)">
+    <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#tile)" stroke="url(#rim)" stroke-width="1.5"/>
+    <rect x="5" y="5" width="118" height="118" rx="27" fill="url(#glow)"/>
+    <g transform="translate(18.5 10) scale(2.32)">
+      <path fill="url(#flame)" d="M22 1c2 11-7 12-4 20 4-2 7-6 7-10 7 6 13 13 11 20-2 8-8 12-17 12C9 43 2 36 3 26c.5-6 4-10 8-14-1 6 0 8 1 9C10 13 20 9 22 1Z"/>
+      <path d="m11 25 5 5-5 5m9 0h7" fill="none" stroke="#1b1721" stroke-width="3.3" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
   </g>
 </svg>
