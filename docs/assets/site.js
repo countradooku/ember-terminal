@@ -1,4 +1,5 @@
 (() => {
+  const revision = new URL(document.currentScript.src).search;
   const $ = sel => document.querySelector(sel);
   const icons = {
     right:'M4 12h16m-6-6 6 6-6 6',
@@ -116,7 +117,7 @@
     dialog.showModal();input.value='';input.focus();
     if(!corpus){
       results.innerHTML='<p>Loading guides…</p>';
-      try{corpus=await (await fetch('assets/search.json')).json();}
+      try{corpus=await (await fetch('assets/search.json'+revision)).json();}
       catch{results.innerHTML='<a href="guide.html">Search is unavailable. Browse the guide →</a>';return;}
     }
     refresh();

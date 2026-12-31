@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Regenerate the static handbook and search index using mistune==3.1.3."""
 from pathlib import Path
+import hashlib
 import html
 import json
 import re
@@ -167,3 +168,17 @@ for i, (group, key, title, src, body) in enumerate(pages):
 """)
 (OUT / "assets/search.json").write_text(json.dumps(index, ensure_ascii=False))
 print(f"Built {len(pages)} pages for Hioke {VERSION}")
+
+# Keep a cached search index in step with the HTML and search implementation.
+for asset in ["site.css", "site.js", "landscape.js"]:
+    data = (OUT / "assets" / asset).read_bytes()
+    if asset == "site.js":
+        data += (OUT / "assets/search.json").read_bytes()
+    stamp = hashlib.sha256(data).hexdigest()[:12]
+    for name in ["index.html", "guide.html"]:
+        dest = OUT / name
+        before = dest.read_text()
+        after = re.sub(r'assets/' + re.escape(asset) + r'(?:\?v=[0-9a-f]+)?"',
+                       f'assets/{asset}?v={stamp}"', before)
+        if after != before:
+            dest.write_text(after)
