@@ -121,5 +121,5 @@ features = [
 [dependencies.ember-graphics]
 path = "../../crates/graphics"
 
-[dependencies.unicode-segmentation]
-version = "1.14"
+[dependencies.ember-text]
+path = "../../crates/text"

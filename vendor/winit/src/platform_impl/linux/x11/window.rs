@@ -1881,8 +1881,11 @@ impl UnownedWindow {
     #[cfg(feature = "rwh_06")]
     #[inline]
     pub fn raw_window_handle_rwh_06(&self) -> Result<rwh_06::RawWindowHandle, rwh_06::HandleError> {
-        let mut window_handle = rwh_06::XlibWindowHandle::new(self.xlib_window());
-        window_handle.visual_id = self.visual as c_ulong;
+        // Ember presents through XCB, including on Vulkan ICDs without Xlib WSI.
+        let id = std::num::NonZeroU32::new(self.xwindow as u32)
+            .ok_or(rwh_06::HandleError::Unavailable)?;
+        let mut window_handle = rwh_06::XcbWindowHandle::new(id);
+        window_handle.visual_id = std::num::NonZeroU32::new(self.visual as u32);
         Ok(window_handle.into())
     }
 
@@ -1891,9 +1894,9 @@ impl UnownedWindow {
     pub fn raw_display_handle_rwh_06(
         &self,
     ) -> Result<rwh_06::RawDisplayHandle, rwh_06::HandleError> {
-        Ok(rwh_06::XlibDisplayHandle::new(
+        Ok(rwh_06::XcbDisplayHandle::new(
             Some(
-                std::ptr::NonNull::new(self.xlib_display())
+                std::ptr::NonNull::new(self.xconn.xcb_connection().get_raw_xcb_connection())
                     .expect("display pointer should never be null"),
             ),
             self.screen_id,

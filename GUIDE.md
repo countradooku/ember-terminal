@@ -1,4 +1,4 @@
-# Ember 0.6.0 · User guide
+# Ember 0.7.0 · User guide
 
 A Linux terminal for Wayland and X11. Ember uses Rust, a Vulkan-only wgpu backend, Linux pseudo-terminals, and an adapted Alacritty terminal engine. Each split has its own process and scrollback. Press **Ctrl+,** for settings and **Ctrl Shift P** to discover commands.
 
@@ -142,6 +142,21 @@ Enable **Workspace → Restore session** for a separate automatic snapshot in `l
 
 The state directory is `$XDG_STATE_HOME/ember` or `~/.local/state/ember`. The private, unencrypted TOML snapshots record split trees, ratios, zoom, active panes and tabs, custom names and local directories. The current configured default shell starts in each pane. Restoring into an existing window preserves that window’s name. Missing directories fall back to the launch folder. Newly restored windows request the saved logical size, zoom, fullscreen and maximized state. On X11 Ember also requests the saved outer position if it still lies on an available monitor. Wayland placement belongs to the compositor. Use `--grid 120x36` to override restored geometry and zoom. Appending tabs leaves the current window size alone. Process state, commands and scrollback are excluded. `--fresh`, `--hold`, `-e` and `-d` disable automatic restore and autosave for the instance. All configurations using the same state directory share the three snapshot names.
 
+## Unicode and fonts
+
+Ember groups a base character and its marks into a terminal cell. A wide cluster occupies two columns. This lets a family emoji, a flag or a Korean syllable move and copy as a unit. Ember uses up to 16 additional code points per cell. Install fonts for the scripts you use. Noto Color Emoji with COLRv1 outlines was tested here. Run `python3 tools/unicode-demo.py` in a fresh pane to [compare the results](docs/images/unicode.png).
+
+- **Appearance → Shape words** is on by default. It shapes neighboring letters together for Arabic and several Indic and Southeast Asian scripts. Turn it off with `contextual_shaping = false` for programs that draw individual cells. A style change, a selection or the cursor can interrupt a run. Runs are limited to 31 columns and 256 UTF-8 bytes. Word shaping leaves terminal positions and copy order intact. Mixed-direction paragraphs still follow the terminal grid.
+- **Terminal → Grapheme width** applies to new shells. The default `grapheme_width_method = "unicode"` counts grapheme clusters. Try `"legacy"` if an application expects per-character cursor movement. Programs can set or reset private mode 2027 and query its state. A terminal reset returns to the pane's configured default. See the [Ghostty width setting](https://ghostty.org/docs/config/reference#grapheme-width-method) for comparison.
+
+## Accessibility
+
+Ember uses [AccessKit](https://docs.rs/accesskit_winit/0.34.3/accesskit_winit/) to provide Linux AT-SPI support. When desktop accessibility is enabled, a screen reader can inspect visible terminal text, caret and linear selection, focus a split, switch tabs and operate Settings. Use Ctrl+, to open Settings, Tab to change section, arrows to adjust a row, and Save to commit changes. The command palette and confirmation prompts expose their labels and support keyboard input.
+
+Ember builds the tree on demand, with updates at most once per 60 ms while the window redraws. Scroll back to read older output. Only visible rows are included. Concealed cells become spaces. Image placeholders use an object replacement character. Terminal content, tab titles and configuration labels visible in the tree are available to accessibility clients. The tree excludes queued paste contents and raw PTY input.
+
+The [AT-SPI test](tools/accessibility-check.py) uses a separate client and a private desktop bus. Reading with Orca, braille navigation, complex selection, editing through AT-SPI and image descriptions need further work.
+
 ## Graphics
 
 [Kitty graphics](https://sw.kovidgoyal.net/kitty/graphics-protocol/) lets programs send pixel images and reuse them by ID. [Sixel](https://vt100.net/dec/ek-vt3xx-hr-002.pdf#page=107) encodes vertical strips of six pixels with a palette. In a default-size Ember window run `python3 graphics-demo.py` from this folder to compare both. It clears the visible display. For an image viewer, use a direct transfer, for example `kitten icat --transfer-mode=stream picture.png` when available. Choose **Workspace → Inline images** to turn both protocols off.
@@ -149,6 +164,14 @@ The state directory is `$XDG_STATE_HOME/ember` or `~/.local/state/ember`. The pr
 Direct Kitty uploads support RGB, RGBA, PNG, zlib, chunks, query replies, placement IDs, crops, cell scaling, offsets, stacking and deletion. Ember also handles [Unicode placeholders](https://sw.kovidgoyal.net/kitty/graphics-protocol/#unicode-placeholders), relative placements and selected feature queries. Virtual placements let an app represent parts of a picture as text cells, so they scroll with the surrounding text. Run `python3 graphics-demo.py --virtual` in an 84 × 24 pane to see a text cutout and a child image. With tmux the demo requires passthrough already enabled for the session.
 
 ![Ember displaying Unicode image placeholders through tmux](docs/images/tmux.png)
+
+### Animation
+
+Run `python3 tools/animation-demo.py` in a fresh pane. It sends an image, adds frames, plays them on a timer, stops on green and replaces that frame with blue. For [Kitty animation](https://sw.kovidgoyal.net/kitty/graphics-protocol/#animation), use `a=f` for new frames or rectangular edits, `a=a` for playback and seeking, and `a=c` for copies or alpha composition. Frame numbers start at 1. Set a duration for the root frame if you want to display it during playback. New frames default to 40 ms. A negative gap skips a frame. The loading state waits at the last frame for more data.
+
+Ember stores complete RGBA frames in memory, even for small changes. Each image can have up to 256 frames including its root, within the shared screen and process budgets. Large animations can hit the byte limit sooner. Playback advances on redraw and skips catch-up after inactivity. This can slow playback under load.
+
+### Sixel
 
 Sixel supports RGB and HLS colors, repeats, transparent or solid backgrounds, raster bounds and non-square pixel ratios. Private mode 80 displays at the upper left and preserves the cursor. Mode 8452 requests cursor placement to the right. Mode 1070 selects private palettes by default. Reset it for a shared palette. Sixel placements own their image data separately from the Kitty ID namespace. Images use a separate Vulkan texture and pane clipping. Files, temporary files and shared memory are deliberately unavailable as image transports. See [coverage and limitations](COMPATIBILITY.md).
 
@@ -215,14 +238,17 @@ This is a release candidate for testing. The [compatibility notes](COMPATIBILITY
 
 ## Development
 
-The root application handles window events, commands and desktop interaction. The fourteen library crates separate updates to unrelated code.
+The root application handles window events, commands and desktop interaction. The seventeen library crates separate updates to unrelated code.
 
 | Crate | Responsibility |
 |---|---|
+| ember-access | On-demand terminal text, selection and AT-SPI controls |
+| ember-text | Grapheme boundaries, presentation selectors and widths |
+| ember-color | COLR glyph outlines, palettes and rasterization |
 | ember-desktop | Desktop color preference, notification delivery and the quick terminal control socket |
 | ember-restore | Validated session snapshots and autosave ownership |
 | ember-wallpaper | Bounded local PNG and JPEG decoding for window backgrounds |
-| ember-graphics | Kitty and Sixel decoding, placement and quotas |
+| ember-graphics | Kitty and Sixel decoding, animation, placement and quotas |
 | ember-scan | Handwritten x86-64 and AArch64 control-byte scanning |
 | ember-layout | Geometry, split tree, neighbor lookup, swaps |
 | ember-motion | Time-based cursor glide and redirection |
@@ -249,9 +275,9 @@ The default simd feature enables the handwritten scanner and simdutf8. Disabling
 
 Original Ember files use the MIT license. [Theme notices](THEMES.txt) cover palette sources and attribution. The local patches in vendor/ are needed to reproduce this build. The Cargo manifests omit upstream examples or external fixture targets which are outside this source package.
 
-- [Alacritty terminal 0.26.0](https://crates.io/crates/alacritty_terminal/0.26.0) is Apache-2.0. Ember adds batched row writes, caps on retained text, query-time color snapshots, graphics placement and mode handling, keyboard stack handling, asynchronous cleanup of closed PTYs, signal cleanup on failed process startup, checked account lookup and exit status collection for held commands.
+- [Alacritty terminal 0.26.0](https://crates.io/crates/alacritty_terminal/0.26.0) is Apache-2.0. Ember adds batched row writes, grapheme width handling, caps on retained text, query-time color snapshots, graphics placement and mode handling, keyboard stack handling, asynchronous cleanup of closed PTYs, signal cleanup on failed process startup, checked account lookup and exit status collection for held commands.
 - [Alacritty 0.17.0](https://crates.io/crates/alacritty/0.17.0) supplies the adapted Apache-2.0 keyboard sequence builder in crates/input/src/keyboard.rs. See [the Apache license](vendor/alacritty_terminal/LICENSE-APACHE).
-- [winit 0.30.13](vendor/winit/EMBER.md) includes local Wayland layer-shell support and X11 frame corrections under the Apache-2.0 license.
+- [winit 0.30.13](vendor/winit/EMBER.md) includes local Wayland layer-shell support and X11 frame corrections with XCB Vulkan presentation under the Apache-2.0 license.
 - [VTE 0.15.0](https://crates.io/crates/vte/0.15.0) is licensed under MIT or Apache-2.0. Ember adds span dispatch, control handling across partial reads, bounded OSC input, Kitty and Sixel parsing, and optional fast scanning and validation.
 - [ELYTerminal](https://github.com/ELY-Open-Source/ELYTerminal) informed the profile picker, pane navigation and background batching. Its [cursor glide](https://github.com/ELY-Open-Source/ELYTerminal/blob/d529b4b627ce6d8e0fcce721ee2cd969f8e0faf4/src/term/view/glide.rs) inspired the 90 ms easing. These features were implemented independently in Ember.
 - [Third-party notices](THIRD-PARTY.txt) accompany the build. Ghostty was used for comparison and its [theme collection](https://ghostty.org/docs/features/theme) supplied 819 color sets. The Ghostty executable is outside this distribution.

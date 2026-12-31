@@ -157,6 +157,7 @@ impl Inspector {
         for (name, mask) in [
             ("Alt screen", Mode::ALT_SCREEN),
             ("Line wrap", Mode::LINE_WRAP),
+            ("Graphemes", Mode::GRAPHEME),
             ("App cursor", Mode::APP_CURSOR),
             ("App keypad", Mode::APP_KEYPAD),
             ("Paste guards", Mode::BRACKETED_PASTE),

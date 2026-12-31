@@ -171,7 +171,9 @@ impl App {
             self.settings.font_size,
             &mut self.gpu,
         ))?;
+        let access = ember_access::Adapter::with_event_loop_proxy(el, &w, self.proxy.clone());
         let mut ui = Ui::empty(
+            access,
             w,
             r,
             self.settings.clone(),
@@ -409,6 +411,26 @@ impl ApplicationHandler<AppEvent> for App {
     }
     fn user_event(&mut self, el: &ActiveEventLoop, event: AppEvent) {
         let event = match event {
+            AppEvent::Access(event) => {
+                if let Some(index) = self
+                    .windows
+                    .iter()
+                    .position(|u| u.window.id() == event.window_id)
+                {
+                    let ui = &mut self.windows[index];
+                    let editing = ui.editor.is_some();
+                    ui.access_event(event.window_event);
+                    if editing
+                        && ui.editor.is_none()
+                        && ui.request.is_none()
+                        && ui.s != self.settings
+                    {
+                        ui.configure(self.settings.clone())
+                    }
+                    self.finish(el, index);
+                }
+                return;
+            }
             AppEvent::Terminal(event) => event,
             AppEvent::LaunchFailed(id) => {
                 if let Some(ui) = self.windows.iter_mut().find(|ui| ui.window.id() == id) {
@@ -459,6 +481,9 @@ impl ApplicationHandler<AppEvent> for App {
         let Some(index) = self.windows.iter().position(|ui| ui.window.id() == id) else {
             return;
         };
+        let ui = &self.windows[index];
+        ui.access.borrow_mut().process_event(&ui.window, &event);
+        let redraw = matches!(event, W::RedrawRequested);
         if matches!(event, W::Focused(true)) {
             self.active = Some(id);
             self.dirty();
@@ -487,6 +512,9 @@ impl ApplicationHandler<AppEvent> for App {
                 self.windows[0].alert(format!("A window closed: {e}"))
             }
             return;
+        }
+        if redraw && self.windows[index].access_active {
+            self.windows[index].sync_access();
         }
         if editing
             && self.windows[index].editor.is_none()

@@ -77,6 +77,7 @@ bitflags! {
         const REPORT_ALTERNATE_KEYS   = 1 << 20;
         const REPORT_ALL_KEYS_AS_ESC  = 1 << 21;
         const REPORT_ASSOCIATED_TEXT  = 1 << 22;
+        const GRAPHEME                = 1 << 23;
         const MOUSE_MODE              = Self::MOUSE_REPORT_CLICK.bits() | Self::MOUSE_MOTION.bits() | Self::MOUSE_DRAG.bits();
         const KITTY_KEYBOARD_PROTOCOL = Self::DISAMBIGUATE_ESC_CODES.bits()
                                       | Self::REPORT_EVENT_TYPES.bits()
@@ -113,6 +114,7 @@ impl From<KeyboardModes> for TermMode {
 impl Default for TermMode {
     fn default() -> TermMode {
         TermMode::SHOW_CURSOR
+            | TermMode::GRAPHEME
             | TermMode::LINE_WRAP
             | TermMode::ALTERNATE_SCROLL
             | TermMode::URGENCY_HINTS
@@ -268,6 +270,7 @@ impl TermDamageState {
 pub struct Term<T> {
     pub dark:bool,
     pub report_dark:bool,
+    grapheme_default: bool,
     prompt_base:i64,
     marks:std::collections::VecDeque<(i64,u8)>,
     pub graphics: ember_graphics::Graphics,
@@ -430,6 +433,7 @@ impl<T> Term<T> {
         Term {
             dark:true,
             report_dark:false,
+            grapheme_default: true,
             prompt_base:0,
             marks:Default::default(),
             graphics: Default::default(),
@@ -591,7 +595,7 @@ impl<T> Term<T> {
         let line_length = cmp::min(grid_line.line_length(), cols.end + 1);
 
         // Include wide char when trailing spacer is selected.
-        if grid_line[cols.start].flags.contains(Flags::WIDE_CHAR_SPACER) {
+        if cols.start.0 > 0 && grid_line[cols.start].flags.contains(Flags::WIDE_CHAR_SPACER) {
             cols.start -= 1;
         }
 
@@ -636,7 +640,13 @@ impl<T> Term<T> {
             && grid_line[line_length - 1].flags.contains(Flags::LEADING_WIDE_CHAR_SPACER)
             && include_wrapped_wide
         {
-            text.push(self.grid[line - 1i32][Column(0)].c);
+            if line < self.bottommost_line() {
+                let leader = &self.grid[line + 1i32][Column(0)];
+                if leader.flags.contains(Flags::WIDE_CHAR) {
+                    text.push(leader.c);
+                    text.extend(leader.zerowidth().unwrap_or_default());
+                }
+            }
         }
 
         text
@@ -1089,40 +1099,8 @@ impl<T> Dimensions for Term<T> {
     }
 }
 
-// Multi-scalar emoji can cross PTY reads. Only check candidate scalars,
-// leaving the printable ASCII and ordinary CJK batch paths intact.
-fn emoji_part(c:char)->bool {
-    matches!(c,'\u{1f000}'..='\u{1faff}'|'\u{2600}'..='\u{27ff}'|'\u{fe0f}'|'\u{20e3}')
-}
-impl<T> Term<T>{
-    fn extend_emoji(&mut self,c:char)->bool{
-        use unicode_segmentation::UnicodeSegmentation;
-        use unicode_width::UnicodeWidthStr;
-        let pos=self.grid.cursor.point;
-        let Some(mut col)=pos.column.0.checked_sub(usize::from(!self.grid.cursor.input_needs_wrap)) else{return false};
-        let cols=self.columns();
-        let row=&mut self.grid[pos.line];
-        if row[Column(col)].flags.contains(Flags::WIDE_CHAR_SPACER){col=col.saturating_sub(1)}
-        let base=&mut row[Column(col)];
-        let extra=base.zerowidth().unwrap_or_default();
-        if extra.len()>=16 || !(matches!(c,'\u{fe0f}'|'\u{20e3}'|'\u{1f1e6}'..='\u{1f1ff}'|'\u{1f3fb}'..='\u{1f3ff}')||extra.last()==Some(&'\u{200d}')) {return false}
-        let mut text=String::with_capacity(12);
-        text.push(base.c);text.extend(extra);text.push(c);
-        if text.graphemes(true).nth(1).is_some(){return false}
-        let expand=!base.flags.contains(Flags::WIDE_CHAR)&&text.width()==2&&col+1<cols;
-        base.push_zerowidth(c);
-        if expand{
-            base.flags.insert(Flags::WIDE_CHAR);
-            let mut spacer=Cell{c:' ',fg:base.fg,bg:base.bg,flags:base.flags,extra:None};
-            spacer.flags.remove(Flags::WIDE_CHAR);
-            spacer.flags.insert(Flags::WIDE_CHAR_SPACER);
-            row[Column(col+1)]=spacer;
-            self.grid.cursor.point.column=Column((col+2).min(cols-1));
-            self.grid.cursor.input_needs_wrap=col+2==cols;
-        }
-        true
-    }
-}
+mod grapheme;
+
 impl<T: EventListener> Handler for Term<T> {
     fn report_scheme(&mut self){
         let n=if self.dark{1}else{2};
@@ -1195,7 +1173,7 @@ impl<T: EventListener> Handler for Term<T> {
                 used = n;
                 if n < limit && !text.as_bytes()[n].is_ascii() {
                     for c in text[n..].chars() {
-                        if emoji_part(c) || used >= row.len() || row[used].flags.intersects(wide) { break; }
+                        if ember_text::candidate(c) || used >= row.len() || row[used].flags.intersects(wide) { break; }
                         match c.width() {
                             Some(1) => {
                                 row[used] = Cell { c, fg: template.fg, bg: template.bg, extra: None, flags: template.flags };
@@ -1228,9 +1206,12 @@ impl<T: EventListener> Handler for Term<T> {
     /// A character to be displayed.
     #[inline(never)]
     fn input(&mut self, c: char) {
-        if emoji_part(c) && self.extend_emoji(c){return}
+        if ember_text::candidate(c) && self.mode.contains(TermMode::GRAPHEME)
+            && self.extend_grapheme(c) {
+            return;
+        }
         // Number of cells the char will occupy.
-        let width = match c.width() {
+        let width = match ember_text::scalar_width(c) {
             Some(width) => width,
             None => return,
         };
@@ -2039,6 +2020,7 @@ impl<T: EventListener> Handler for Term<T> {
         // Preserve vi mode across resets.
         self.mode &= TermMode::VI;
         self.mode.insert(TermMode::default());
+        self.mode.set(TermMode::GRAPHEME, self.grapheme_default);
 
         self.event_proxy.send_event(Event::CursorBlinkingChange);
         self.mark_fully_damaged();
@@ -2122,6 +2104,7 @@ impl<T: EventListener> Handler for Term<T> {
         if let PrivateMode::Unknown(code) = mode {
             if self.graphics.set_sixel_mode(code, true) {return}
         }
+        if matches!(mode, PrivateMode::Unknown(2027)) { self.mode.insert(TermMode::GRAPHEME); return; }
         if matches!(mode,PrivateMode::Unknown(2031)){self.report_dark=true;return}
         let mode = match mode {
             PrivateMode::Named(mode) => mode,
@@ -2189,6 +2172,7 @@ impl<T: EventListener> Handler for Term<T> {
         if let PrivateMode::Unknown(code) = mode {
             if self.graphics.set_sixel_mode(code, false) {return}
         }
+        if matches!(mode, PrivateMode::Unknown(2027)) { self.mode.remove(TermMode::GRAPHEME); return; }
         if matches!(mode,PrivateMode::Unknown(2031)){self.report_dark=false;return}
         let mode = match mode {
             PrivateMode::Named(mode) => mode,
@@ -2279,6 +2263,7 @@ impl<T: EventListener> Handler for Term<T> {
                 NamedPrivateMode::SyncUpdate => ModeState::Reset,
                 NamedPrivateMode::ColumnMode => ModeState::NotSupported,
             },
+            PrivateMode::Unknown(2027) => self.mode.contains(TermMode::GRAPHEME).into(),
             PrivateMode::Unknown(2031)=>self.report_dark.into(),
             PrivateMode::Unknown(code) => self.graphics.sixel_mode(code)
                 .map_or(ModeState::NotSupported, ModeState::from),

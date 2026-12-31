@@ -290,7 +290,7 @@ mod tests {
         );
         assert_eq!(
             g.process(0, b"Ga=q,i=32,e=f", at).reply.unwrap(),
-            "\x1b_Gi=32;OK\x1b\\"
+            "\x1b_Gi=32,e=f;OK\x1b\\"
         );
         g.process(0, b"Gm=0;BAUG", at);
         assert_eq!(

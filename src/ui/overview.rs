@@ -62,6 +62,13 @@ impl Ui {
             self.choice,
         )
     }
+    pub(super) fn overview_items(&self) -> Vec<(usize, usize, Rect)> {
+        let items = self.filtered();
+        let grid = self.overview_grid(items.len());
+        grid.visible(items.len())
+            .map(|i| (i, items[i], grid.rect(i)))
+            .collect()
+    }
     fn filtered(&self) -> Vec<usize> {
         let filter = self.query.to_lowercase();
         self.tabs

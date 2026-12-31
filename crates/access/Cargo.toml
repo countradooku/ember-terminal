@@ -1,0 +1,12 @@
+[package]
+name = "ember-access"
+version.workspace = true
+edition.workspace = true
+license = "MIT"
+
+[dependencies]
+accesskit = "0.25.2"
+accesskit_winit = "0.34.3"
+alacritty_terminal.workspace = true
+ember-layout.workspace = true
+winit.workspace = true

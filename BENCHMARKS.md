@@ -1,4 +1,4 @@
-# Ember 0.6.0 performance notes
+# Ember 0.7.0 performance notes
 
 Test machine running Fedora 45 KDE Wayland with a Ryzen 9 7950X, Radeon RX 7900 XTX and RADV. Ember used the release profile with SIMD and the default 90 ms cursor animation. The [Fedora package of Ghostty](https://ghostty.org/docs/install/binary#fedora) identified itself as 1.4.0-2.fc45 with fast optimization, GTK and OpenGL 4.6. Both ran with DISPLAY unset.
 
@@ -8,13 +8,13 @@ Medians in MiB/s. Round 1 ran Ghostty first. Round 2 ran Ember first. The combin
 
 | Input | Ember 1 | Ember 2 | Ember combined | Ghostty 1 | Ghostty 2 | Ghostty combined | Difference |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| ASCII | 157.98 | 159.56 | 158.68 | 142.48 | 127.93 | 140.12 | +13.2% |
-| ANSI | 128.55 | 126.80 | 127.76 | 106.45 | 104.78 | 105.77 | +20.8% |
-| UNICODE | 154.86 | 165.76 | 159.20 | 142.74 | 143.01 | 142.88 | +11.4% |
+| ASCII | 138.48 | 150.48 | 149.18 | 131.68 | 136.88 | 133.39 | +11.8% |
+| ANSI | 120.24 | 122.00 | 120.69 | 95.96 | 102.80 | 100.88 | +19.6% |
+| UNICODE | 134.82 | 138.38 | 136.61 | 132.10 | 138.45 | 135.23 | +1.0% |
 
-Ember recorded cursor report medians of 16.49, 16.16 µs across rounds (p95 values of 19.44, 26.41 µs). Its highest sampled resident memory was 88.1 MiB.
+Ember recorded cursor report medians of 16.79, 13.0 µs across rounds (p95 values of 21.45, 20.74 µs). Its highest sampled resident memory was 90.7 MiB.
 
-Ghostty recorded cursor report medians of 21.43, 18.95 µs across rounds (p95 values of 33.55, 24.18 µs). Its highest sampled resident memory was 177.4 MiB.
+Ghostty recorded cursor report medians of 25.66, 19.36 µs across rounds (p95 values of 37.13, 22.47 µs). Its highest sampled resident memory was 177.4 MiB.
 
 The desktop remained in use. CPU load, scheduling, thermal state and compositor activity were uncontrolled. Treat the measured differences as specific to these runs.
 
@@ -44,9 +44,34 @@ done
 - On native Wayland, a 1.3-second shell test of Ember 0.1 with two cursor moves produced 37 frame submissions and three IME position updates. No new frame was submitted during the last half-second of idle time. The default blinking setting was off.
 
 
+## Release checks for 0.7.0
+
+The benchmarked x86-64 executable has SHA-256 `968766ba17bc02ab74dbb858b5b9deec106fc42c8763ba828f3ba260c1e8cadd`. Clippy passed with warnings denied. The 77 default release tests and 77 portable release tests passed. Two AArch64 scanner tests ran under QEMU. The optional COLRv1 test rendered nine emoji sequences using a local Noto Color Emoji font.
+
+### Display and driver coverage
+
+Each cell marked **Pass** covers two fresh processes, one running [153 text and cursor checks](tools/unicode-check.py) and the other running [terminal device and graphics exchanges](tools/device-check.py). The width and right-margin expectations came from Ghostty 1.4.0 with default settings, then with private mode 2027 explicitly off and on. These tests establish grid behavior for the samples. Comparing individual glyph outlines requires separate visual inspection.
+
+| Vulkan driver | Wayland | X11 via XWayland |
+|---|---|---|
+| AMD RADV on Radeon RX 7900 XTX | Pass | Pass |
+| Mesa lavapipe, LLVM 23.1.8 | Pass | Pass |
+| SwiftShader, Subzero | Pass | Pass |
+
+X11 uses the XCB surface extension. The original Xlib path failed to create a SwiftShader surface. The two software drivers ran on the same host as RADV. Physical hardware coverage remains limited to one GPU.
+
+### Integration and resource use
+
+- In a private Xvfb session on both software drivers, the [framebuffer check](tools/animation-check.py) observed three full red, green and blue cycles, a pause on green and a change to blue from composition. Unit tests cover gapless frames, loop limits, edits, chunks, alpha blending, invalid rectangles, deletion and the frame cap.
+- The [Linux accessibility test](tools/accessibility-check.py) read a multicodepoint emoji and caret, confirmed concealed content was absent, opened another tab and used Settings to increase scrollback from 10,000 to 11,000 lines. It verified the value on disk after Save. This tests programmatic access. A full screen reader session remains unverified.
+- On RADV Wayland, [20 animation cycles](tools/animation-stress.py) each filled a 32 MiB screen budget with 128 frames, verified rejection of frame 129, played briefly and deleted the image. After deletion, resident memory went from 64,516 KiB at cycle 1 to 65,292 KiB at cycle 7 and 65,296 KiB at cycles 16–20. Every sample had 37 descriptors. In a separate 300-cycle Kitty and Sixel upload test, RSS was 63,748 KiB after 50 cycles and 63,752 KiB at each subsequent 50-cycle sample, with 37 descriptors. Neither test measures peak VRAM or rules out leaks.
+- Window tests restored three windows and four shells on both display backends. On X11 a live shell survived moves, merging and ten window cycles. Descriptor counts were 60 at cycles 1, 5 and 10. Normal geometry survived maximize and fullscreen. The Wayland quick terminal retained its shell while hidden and handled a child exit. Private X11 checks covered vertical tabs, auto-hide, hover focus, preview and cancel, key sequences, shell exit and automatic and manual session loading.
+
+See the [test commands and limitations](COMPATIBILITY.md#reproduce).
+
 ## Graphics and session checks in 0.6.0
 
-The benchmarked executable had SHA-256 `2052062dc2d47862b594d13bc5dfc110c8e77082a38f05d6698e648f5d8dea4e`. A launch of Ghostty on the locked desktop stopped before its benchmark child started. The table includes both completed rounds on the unlocked desktop. No samples came from the stalled launch.
+The 0.6.0 executable had SHA-256 `2052062dc2d47862b594d13bc5dfc110c8e77082a38f05d6698e648f5d8dea4e`. A launch of Ghostty on the locked desktop stopped before its benchmark child started. The table includes both completed rounds on the unlocked desktop. No samples came from the stalled launch.
 
 - A native Wayland test checked device replies including Sixel modes, palette capacity, raster geometry and cursor placement. In 300 upload and deletion cycles with display and scrollback erase, resident memory was 60,904 KiB at cycle 50 and 60,908 KiB at cycles 100, 150, 200, 250 and 300. All six samples showed 33 descriptors. GPU memory was outside this measurement.
 - Native Wayland and XWayland restored an 82 × 23 grid, changed to 58 × 14 with 24 px text, accepted a 69 × 18 override, and preserved normal size through maximize and fullscreen. The X11 outer position was stable on KWin. On the locked desktop XWayland reported fullscreen before the expected resize occurred. The complete check passed on the unlocked desktop.

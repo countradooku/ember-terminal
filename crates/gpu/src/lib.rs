@@ -5,9 +5,9 @@ use bytemuck::{Pod, Zeroable};
 use cosmic_text::{
     Attrs, Buffer, Family, FontSystem, Metrics, Shaping, Style, SwashCache, SwashContent, Weight,
 };
+use ember_text::UnicodeSegmentation;
 use rustc_hash::FxHashMap;
 use std::sync::Arc;
-use unicode_width::UnicodeWidthChar;
 use wgpu as w;
 use winit::window::Window;
 
@@ -23,10 +23,52 @@ struct Quad {
 
 #[derive(Clone, Copy, Default)]
 struct Sprite {
+    size: [u16; 2],
     src: [u16; 4],
     left: i32,
     top: i32,
     kind: u32,
+}
+// Keep fallback glyphs and combining marks inside their grid allocation.
+// Resolve the geometry once on atlas insertion, never during a cache hit.
+fn fit(sprites: &mut [Sprite], width: i32, height: i32, word: bool) {
+    if sprites.is_empty() {
+        return;
+    }
+    let mut left = i32::MAX;
+    let mut top = i32::MAX;
+    let mut right = i32::MIN;
+    let mut bottom = i32::MIN;
+    for s in sprites.iter() {
+        left = left.min(s.left);
+        top = top.min(s.top);
+        right = right.max(s.left + i32::from(s.size[0]));
+        bottom = bottom.max(s.top + i32::from(s.size[1]));
+    }
+    let ink_w = (right - left).max(1);
+    let ink_h = (bottom - top).max(1);
+    let w = if word {
+        width.min(ink_w * 3 / 2)
+    } else {
+        width.min(ink_w)
+    };
+    let h = height.min(ink_h);
+    let x = if word || left < 0 || right > width || width >= height * 4 / 5 {
+        (width - w) / 2
+    } else {
+        left
+    };
+    let y = top.clamp(0, height - h);
+    let project = |px: i32, src: i32, dst: i32| ((px * dst + src / 2) / src).clamp(0, dst);
+    for s in sprites {
+        let start = project(s.left - left, ink_w, w).min(w - 1);
+        let end = project(s.left - left + i32::from(s.size[0]), ink_w, w);
+        let y0 = project(s.top - top, ink_h, h).min(h - 1);
+        let y1 = project(s.top - top + i32::from(s.size[1]), ink_h, h);
+        s.left = x + start;
+        s.top = y + y0;
+        s.size = [(end - start).max(1) as u16, (y1 - y0).max(1) as u16]
+    }
 }
 type GlyphKey = (char, u8);
 struct Font {
@@ -36,16 +78,47 @@ struct Font {
     family: String,
     features: cosmic_text::FontFeatures,
     simple: FxHashMap<GlyphKey, Vec<Sprite>>,
-    clusters: FxHashMap<(String, u8), Vec<Sprite>>,
+    clusters: FxHashMap<u8, FxHashMap<String, Vec<Sprite>>>,
+    cluster_count: usize,
+    color_face: Option<(cosmic_text::fontdb::ID, u32)>,
+    cell: [u32; 2],
     x: u32,
     y: u32,
     row: u32,
     full: bool,
 }
+fn put_pixels(queue: &w::Queue, atlas: &w::Texture, src: [u16; 4], data: &[u8]) {
+    let width = src[2] as u32;
+    let height = src[3] as u32;
+    queue.write_texture(
+        w::TexelCopyTextureInfo {
+            texture: atlas,
+            mip_level: 0,
+            origin: w::Origin3d {
+                x: src[0] as u32,
+                y: src[1] as u32,
+                z: 0,
+            },
+            aspect: w::TextureAspect::All,
+        },
+        data,
+        w::TexelCopyBufferLayout {
+            offset: 0,
+            bytes_per_row: Some(4 * width),
+            rows_per_image: None,
+        },
+        w::Extent3d {
+            width,
+            height,
+            depth_or_array_layers: 1,
+        },
+    );
+}
 impl Font {
     fn clear(&mut self) {
         self.simple.clear();
         self.clusters.clear();
+        self.cluster_count = 0;
         self.x = 0;
         self.y = 0;
         self.row = 0;
@@ -85,7 +158,49 @@ impl Font {
         text: &str,
         style: u8,
     ) -> Vec<Sprite> {
+        if self.full || self.simple.len() + self.cluster_count >= 16384 {
+            self.full = true;
+            return Vec::new();
+        }
+        let [cw, ch] = self.cell;
+        let width = cw * u32::from(style >> 3);
+        if let Some((id, index)) = self.color_face
+            && ember_text::emoji(text)
+            && let Some(font) = self.system.get_font(id)
+            && let Some(pixels) = ember_color::render(font.data(), index, text, width, ch)
+        {
+            let Some(src) = Self::reserve(
+                &mut self.x,
+                &mut self.y,
+                &mut self.row,
+                &mut self.full,
+                width,
+                ch,
+            ) else {
+                return Vec::new();
+            };
+            put_pixels(queue, atlas, src, &pixels);
+            return vec![Sprite {
+                src,
+                size: [src[2], src[3]],
+                left: 0,
+                top: 0,
+                kind: 2,
+            }];
+        }
+        let hangul = matches!(
+            text.chars().next(),
+            Some('\u{1100}'..='\u{11ff}' | '\u{ac00}'..='\u{d7a3}' | '\u{a960}'..='\u{a97f}')
+        );
         self.shape(text, style);
+        if hangul
+            && self
+                .buffer
+                .layout_runs()
+                .any(|r| r.line_w > width as f32 * 1.15 || r.glyphs.iter().any(|g| g.glyph_id == 0))
+        {
+            self.shape_family(text, style, Some("Noto Sans Mono CJK KR"));
+        }
         let mut sprites = self.upload(queue, atlas);
         // Some installations provide COLRv1 emoji with no usable outline.
         if sprites.is_empty() && !self.full && text.chars().any(|c| c as u32 >= 0x2300) {
@@ -97,7 +212,40 @@ impl Font {
                 }
             }
         }
+        if !text.is_ascii() {
+            fit(
+                &mut sprites,
+                width as i32,
+                ch as i32,
+                text.graphemes(true).nth(1).is_some(),
+            );
+        }
         sprites
+    }
+    fn reserve(
+        x: &mut u32,
+        y: &mut u32,
+        row: &mut u32,
+        full: &mut bool,
+        width: u32,
+        height: u32,
+    ) -> Option<[u16; 4]> {
+        if width > SIDE || height > SIDE || *full {
+            return None;
+        }
+        if *x + width > SIDE {
+            *x = 0;
+            *y += *row;
+            *row = 0;
+        }
+        if *y + height > SIDE {
+            *full = true;
+            return None;
+        }
+        let src = [*x as _, *y as _, width as _, height as _];
+        *x += width;
+        *row = (*row).max(height);
+        Some(src)
     }
     fn upload(&mut self, queue: &w::Queue, atlas: &w::Texture) -> Vec<Sprite> {
         let mut sprites = Vec::new();
@@ -119,15 +267,16 @@ impl Font {
                 {
                     continue;
                 }
-                if self.x + width > SIDE {
-                    self.x = 0;
-                    self.y += self.row;
-                    self.row = 0
-                }
-                if self.y + height > SIDE {
-                    self.full = true;
+                let Some(src) = Self::reserve(
+                    &mut self.x,
+                    &mut self.y,
+                    &mut self.row,
+                    &mut self.full,
+                    width,
+                    height,
+                ) else {
                     break;
-                }
+                };
                 let color = img.content == SwashContent::Color;
                 let data = match img.content {
                     SwashContent::Mask => {
@@ -142,37 +291,14 @@ impl Font {
                         .flat_map(|c| [255, 255, 255, c[0].max(c[1]).max(c[2])])
                         .collect(),
                 };
-                queue.write_texture(
-                    w::TexelCopyTextureInfo {
-                        texture: atlas,
-                        mip_level: 0,
-                        origin: w::Origin3d {
-                            x: self.x,
-                            y: self.y,
-                            z: 0,
-                        },
-                        aspect: w::TextureAspect::All,
-                    },
-                    &data,
-                    w::TexelCopyBufferLayout {
-                        offset: 0,
-                        bytes_per_row: Some(4 * width),
-                        rows_per_image: None,
-                    },
-                    w::Extent3d {
-                        width,
-                        height,
-                        depth_or_array_layers: 1,
-                    },
-                );
+                put_pixels(queue, atlas, src, &data);
                 sprites.push(Sprite {
-                    src: [self.x as _, self.y as _, width as _, height as _],
+                    src,
+                    size: [src[2], src[3]],
                     left: p.x + img.placement.left,
                     top: p.y - img.placement.top,
                     kind: if color { 2 } else { 1 },
                 });
-                self.x += width;
-                self.row = self.row.max(height);
             }
         }
         sprites
@@ -366,7 +492,19 @@ impl Renderer {
             String::new()
         };
         let buffer = Buffer::new(&mut system, Metrics::new(16., 21.));
+        let color_face = system
+            .db()
+            .faces()
+            .find(|f| {
+                f.families
+                    .iter()
+                    .any(|(name, _)| name == "Noto Color Emoji")
+            })
+            .map(|face| (face.id, face.index));
         let font = Font {
+            color_face,
+            cell: [10, 21],
+            cluster_count: 0,
             system,
             buffer,
             family,
@@ -519,6 +657,7 @@ impl Renderer {
             .next()
             .map_or((px * 0.6).ceil() as i32, |r| r.line_w.round() as i32)
             .max(4);
+        self.font.cell = [self.cw as u32, self.ch as u32];
     }
     pub fn resize(&mut self, width: u32, height: u32) {
         let max = self.device.limits().max_texture_dimension_2d.min(32000);
@@ -567,7 +706,7 @@ impl Renderer {
                 .retain(|_, (_, image)| image.strong_count() != 0);
         }
         self.previous_background = None;
-        if self.font.full || self.font.simple.len() + self.font.clusters.len() > 16384 {
+        if self.font.full || self.font.simple.len() + self.font.cluster_count >= 16384 {
             self.font.clear()
         }
     }
@@ -604,16 +743,32 @@ impl Renderer {
         }
     }
     #[inline]
-    pub fn glyph(&mut self, x: i32, y: i32, c: char, extra: &[char], style: u8, rgb: u32) {
-        if c == ' ' || c.is_control() || self.draw.len() >= MAX_QUADS {
+    pub fn glyph(
+        &mut self,
+        pos: (i32, i32),
+        c: char,
+        extra: &[char],
+        columns: u8,
+        style: u8,
+        rgb: u32,
+    ) {
+        if c.is_control() || (c == ' ' && extra.is_empty()) || self.draw.len() >= MAX_QUADS {
             return;
         }
-        let style = style | if self.preview { 4 } else { 0 };
-        let sprites = if extra.is_empty() {
+        if !extra.is_empty() {
+            let mut buf = [0; ember_text::CAPACITY];
+            let key = ember_text::encode(&mut buf, c, extra, None);
+            return self.word(pos, key, columns, style, rgb);
+        }
+        let style = (style & 3) | (u8::from(self.preview) << 2) | (columns.clamp(1, 2) << 3);
+        let sprites = {
             let key = (c, style);
             if let Some(s) = self.font.simple.get(&key) {
                 s
             } else {
+                if self.font.full {
+                    return;
+                }
                 let s = self.font.rasterize(
                     &self.queue,
                     &self.atlas,
@@ -622,27 +777,39 @@ impl Renderer {
                 );
                 self.font.simple.entry(key).or_insert(s)
             }
-        } else {
-            let key = (
-                std::iter::once(c)
-                    .chain(extra.iter().take(16).copied())
-                    .collect::<String>(),
-                style,
-            );
-            if let Some(s) = self.font.clusters.get(&key) {
-                s
-            } else {
-                let s = self.font.rasterize(&self.queue, &self.atlas, &key.0, style);
-                self.font.clusters.entry(key).or_insert(s)
-            }
         };
-        for s in sprites.iter().take(MAX_QUADS - self.draw.len()) {
-            self.draw.push(Quad {
+        Self::draw_sprites(&mut self.draw, pos, sprites, rgb);
+    }
+    pub fn word(&mut self, pos: (i32, i32), key: &str, columns: u8, style: u8, rgb: u32) {
+        if key.is_empty() || key.len() > 256 || self.draw.len() >= MAX_QUADS {
+            return;
+        }
+        let style = (style & 3) | (u8::from(self.preview) << 2) | (columns.clamp(1, 31) << 3);
+        let sprites = if let Some(s) = self.font.clusters.get(&style).and_then(|map| map.get(key)) {
+            s
+        } else {
+            if self.font.full {
+                return;
+            }
+            let s = self.font.rasterize(&self.queue, &self.atlas, key, style);
+            self.font.cluster_count += 1;
+            self.font
+                .clusters
+                .entry(style)
+                .or_default()
+                .entry(key.to_owned())
+                .or_insert(s)
+        };
+        Self::draw_sprites(&mut self.draw, pos, sprites, rgb);
+    }
+    fn draw_sprites(draw: &mut Vec<Quad>, (x, y): (i32, i32), sprites: &[Sprite], rgb: u32) {
+        for s in sprites.iter().take(MAX_QUADS - draw.len()) {
+            draw.push(Quad {
                 rect: [
                     (x + s.left) as _,
                     (y + s.top) as _,
-                    s.src[2] as _,
-                    s.src[3] as _,
+                    s.size[0] as _,
+                    s.size[1] as _,
                 ],
                 src: s.src,
                 rgb,
@@ -651,15 +818,33 @@ impl Renderer {
         }
     }
     pub fn text(&mut self, mut x: i32, y: i32, s: &str, color: u32, end: i32, bold: bool) {
-        for c in s.chars() {
-            let w = c.width().unwrap_or(0) as i32 * self.cw;
+        if s.is_ascii() {
+            for c in s.bytes() {
+                if x + self.cw > end {
+                    break;
+                }
+                if !c.is_ascii_control() {
+                    self.glyph((x, y), c as char, &[], 1, bold as u8, color);
+                    x += self.cw;
+                }
+            }
+            return;
+        }
+        for cluster in s.graphemes(true) {
+            let columns = ember_text::cluster_width(cluster) as u8;
+            let w = i32::from(columns) * self.cw;
             if x + w > end {
                 break;
             }
-            if w > 0 {
-                self.glyph(x, y, c, &[], bold as u8, color);
-                x += w
+            if w == 0 {
+                continue;
             }
+            let mut chars = cluster.chars();
+            let Some(first) = chars.next() else { continue };
+            let mut rest = [' '; ember_text::MARKS];
+            let n = chars.zip(&mut rest).map(|(c, slot)| *slot = c).count();
+            self.glyph((x, y), first, &rest[..n], columns, bold as u8, color);
+            x += w;
         }
     }
     /// Reuse the glyph pipeline with an image texture for the marked instance.
@@ -913,4 +1098,31 @@ fn families(system: &FontSystem) -> Vec<String> {
     names.sort();
     names.dedup();
     names
+}
+
+#[cfg(test)]
+mod fit_tests {
+    use super::*;
+    #[test]
+    fn overwide_fallback_and_marks_stay_in_bounds() {
+        for word in [false, true] {
+            let make = |left, top, size| Sprite {
+                left,
+                top,
+                size,
+                kind: 1,
+                src: [0; 4],
+            };
+            let mut glyphs = [
+                make(-4, 2, [31, 27]),
+                make(13, -6, [8, 5]),
+                make(26, 3, [4, 4]),
+            ];
+            fit(&mut glyphs, 20, 21, word);
+            for g in glyphs {
+                assert!(g.left >= 0 && g.top >= 0 && g.size[0] > 0 && g.size[1] > 0);
+                assert!(g.left + i32::from(g.size[0]) <= 20 && g.top + i32::from(g.size[1]) <= 21);
+            }
+        }
+    }
 }

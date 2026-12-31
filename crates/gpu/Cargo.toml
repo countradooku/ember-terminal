@@ -17,3 +17,5 @@ ember-graphics = {path="../graphics"}
 
 ember-wallpaper = {path="../wallpaper"}
 ember-config.workspace = true
+ember-text = { path = "../text" }
+ember-color = { path = "../color" }

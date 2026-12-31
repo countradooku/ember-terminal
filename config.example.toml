@@ -6,6 +6,8 @@ background_opacity = 100 # percent, minimum 10
 # font_features = { zero = 1, ss01 = 1, calt = 0 }
 font_size = 16.0
 ligatures = true
+contextual_shaping = true # Shape adjacent letters in complex scripts
+grapheme_width_method = "unicode" # legacy uses individual character widths in new panes
 line_height = 1.32
 padding = 8
 scroll_speed = 3

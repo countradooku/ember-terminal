@@ -233,6 +233,8 @@ impl Pane {
             listener.clone(),
         )));
 
+        term.lock()
+            .set_grapheme_default(settings.grapheme_width_method == "unicode");
         term.lock().dark = theme.dark();
         term.lock().graphics.background = theme.bg;
         term.lock()

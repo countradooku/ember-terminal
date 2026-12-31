@@ -5,7 +5,13 @@ use ember_session as session;
 mod ui;
 use anyhow::{Context, Result, bail, ensure};
 use ember_desktop::quick::{Owner, Visibility};
+impl From<ember_access::Event> for AppEvent {
+    fn from(e: ember_access::Event) -> Self {
+        Self::Access(Box::new(e))
+    }
+}
 enum AppEvent {
+    Access(Box<ember_access::Event>),
     Quick(Visibility),
     LaunchFailed(winit::window::WindowId),
     Terminal(session::Notice),

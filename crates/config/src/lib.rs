@@ -41,6 +41,8 @@ pub struct Settings {
     pub trust_osc7: bool,
     pub tab_icons: bool,
     pub ligatures: bool,
+    pub contextual_shaping: bool,
+    pub grapheme_width_method: String,
     pub restore_session: bool,
     pub inline_images: bool,
     pub confirm_close: bool,
@@ -99,6 +101,8 @@ impl Default for Settings {
             trust_osc7: false,
             tab_icons: true,
             ligatures: true,
+            contextual_shaping: true,
+            grapheme_width_method: "unicode".into(),
             restore_session: false,
             inline_images: true,
             confirm_close: true,
@@ -196,6 +200,10 @@ impl Settings {
         ensure!(
             s.background_image_opacity <= 1000,
             "background_image_opacity must be 0–1000 percent"
+        );
+        ensure!(
+            matches!(s.grapheme_width_method.as_str(), "unicode" | "legacy"),
+            "grapheme_width_method must be unicode or legacy"
         );
         ensure!(
             matches!(s.tab_bar.as_str(), "always" | "never" | "auto"),

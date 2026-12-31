@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 //! In-window settings editor. Only an explicit save commits the draft.
+mod access;
 use ember_config::{ANCHORS, FITS, Settings};
 use ember_gpu::Renderer;
 use ember_layout::Rect;
@@ -45,6 +46,7 @@ const NAMES: [&[&str]; 6] = [
         "Blink cursor",
         "Cursor glide",
         "Ligatures",
+        "Shape words",
     ],
     &[
         "Background",
@@ -67,6 +69,7 @@ const NAMES: [&[&str]; 6] = [
         "Shell integration",
         "Desktop alerts",
         "Trust OSC 7",
+        "Grapheme width",
     ],
     &[
         "Vertical tabs",
@@ -110,6 +113,7 @@ const HINTS: [&[&str]; 6] = [
         "Blink when the terminal has focus.",
         "Movement duration. Choose Off for instant jumps.",
         "Combine operators in compatible monospace fonts.",
+        "Join adjacent letters in complex scripts.",
     ],
     &[
         "Type six hexadecimal digits.",
@@ -132,6 +136,7 @@ const HINTS: [&[&str]; 6] = [
         "Prompt navigation in new Bash and Zsh panes.",
         "Allow programs to send desktop notifications.",
         "Let programs set the directory for new panes.",
+        "New panes only. Legacy counts emoji separately.",
     ],
     &[
         "Show tabs in a sidebar on the left.",
@@ -378,6 +383,7 @@ impl Editor {
             (0, 5) => s.cursor.clone(),
             (0, 6) => toggle(s.blink),
             (0, 8) => toggle(s.ligatures),
+            (0, 9) => toggle(s.contextual_shaping),
             (0, 7) if s.cursor_glide_ms == 0 => "Off".into(),
             (0, 7) => format!("{} ms", s.cursor_glide_ms),
             (1, 0) => s.background.clone(),
@@ -409,6 +415,7 @@ impl Editor {
             (2, 6) => toggle(s.shell_integration),
             (2, 7) => toggle(s.desktop_notifications),
             (2, 8) => toggle(s.trust_osc7),
+            (2, 9) => s.grapheme_width_method.clone(),
             (3, 0) => toggle(s.vertical_tabs),
             (3, 1) => toggle(s.restore_session),
             (3, 2) => toggle(s.inline_images),
@@ -531,6 +538,7 @@ impl Editor {
             }
             (0, 6) => s.blink = !s.blink,
             (0, 8) => s.ligatures = !s.ligatures,
+            (0, 9) => s.contextual_shaping = !s.contextual_shaping,
             (0, 7) => {
                 s.cursor_glide_ms = (s.cursor_glide_ms as i32 + delta * 15).clamp(0, 240) as u16;
                 self.replay = true;
@@ -561,6 +569,14 @@ impl Editor {
             (2, 6) => s.shell_integration = !s.shell_integration,
             (2, 7) => s.desktop_notifications = !s.desktop_notifications,
             (2, 8) => s.trust_osc7 = !s.trust_osc7,
+            (2, 9) => {
+                s.grapheme_width_method = if s.grapheme_width_method == "unicode" {
+                    "legacy"
+                } else {
+                    "unicode"
+                }
+                .into()
+            }
             (3, 0) => s.vertical_tabs = !s.vertical_tabs,
             (3, 1) => s.restore_session = !s.restore_session,
             (3, 2) => s.inline_images = !s.inline_images,

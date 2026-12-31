@@ -34,6 +34,7 @@ fn batches_match_scalar_writes() {
             "abc\u{7f}",
             "xyz",
             "qω\u{301}",
+            "❤\u{fe0f}ᄀᄁ🇷🇴क्‍षक्षि\u{fe0e}",
         ];
         let seq = [
             "\r",
@@ -341,4 +342,110 @@ fn sixel_aspect_cursor_origin_and_modes() {
         t.graphics.attribute(2, 4, 1024, 1024),
         "\x1b[?2;0;4096;1024S"
     );
+}
+
+#[test]
+fn clusters_handle_width_changes_byte_by_byte() {
+    use alacritty_terminal::index::{Column, Line, Point};
+    use alacritty_terminal::term::cell::Flags;
+    for (text, width) in [
+        ("क्षि", 2),
+        ("ᄀᄁ", 2),
+        ("한", 2),
+        ("☕︎", 1),
+        ("🇷", 2),
+        ("🇷🇴", 2),
+        ("का", 2),
+        ("שָׁ", 1),
+        ("क्‍ष", 2),
+        ("👨🏻‍💻", 2),
+        ("a️", 1),
+        ("☀️", 2),
+        ("⌚︎", 1),
+    ] {
+        for step in [1, 2, 3, 7, 128] {
+            let mut t = term(18, 3);
+            let mut p: Processor = Processor::new();
+            for bytes in text.as_bytes().chunks(step) {
+                p.advance(&mut t, bytes);
+            }
+            assert_eq!(t.grid().cursor.point.column, Column(width), "{text}");
+            let cell = &t.grid()[Line(0)][Column(0)];
+            let contents = std::iter::once(cell.c)
+                .chain(cell.zerowidth().unwrap_or_default().iter().copied())
+                .collect::<String>();
+            assert_eq!(contents, text);
+            assert_eq!(
+                t.grid()[Line(0)][Column(1)]
+                    .flags
+                    .contains(Flags::WIDE_CHAR_SPACER),
+                width == 2
+            );
+            p.advance(&mut t, b"!");
+            assert_eq!(
+                t.bounds_to_string(
+                    Point::new(Line(0), Column(0)),
+                    Point::new(Line(0), Column(width))
+                ),
+                format!("{text}!")
+            );
+        }
+    }
+}
+
+#[test]
+fn presentation_at_margin_preserves_copy_reflow_and_attributes() {
+    use alacritty_terminal::index::{Column, Line, Point};
+    use alacritty_terminal::term::cell::Flags;
+    let mut t = term(4, 3);
+    let mut p: Processor = Processor::new();
+    p.advance(&mut t, "abc\x1b[1m❤\x1b[m️!".as_bytes());
+    assert_eq!(t.grid().cursor.point, Point::new(Line(1), Column(3)));
+    assert!(
+        t.grid()[Line(1)][Column(0)]
+            .flags
+            .contains(Flags::WIDE_CHAR | Flags::BOLD)
+    );
+    let start = Point::new(Line(0), Column(0));
+    assert_eq!(
+        t.bounds_to_string(start, Point::new(Line(0), Column(3))),
+        "abc❤️"
+    );
+    assert_eq!(
+        t.bounds_to_string(start, Point::new(Line(1), Column(2))),
+        "abc❤️!"
+    );
+    t.resize(TermSize::new(14, 3));
+    assert_eq!(
+        t.bounds_to_string(start, Point::new(Line(0), Column(5))),
+        "abc❤️!"
+    );
+    let mut t = term(2, 1);
+    p.advance(&mut t, "a✈️".as_bytes());
+    assert_eq!(
+        t.bounds_to_string(start, Point::new(Line(0), Column(1))),
+        "✈️"
+    );
+    p.advance(&mut t, "\x1b[?7l\x1b[Ha✈️".as_bytes());
+    assert!(t.grid().cursor.input_needs_wrap);
+    assert!(
+        !t.grid()[Line(0)][Column(1)]
+            .flags
+            .contains(Flags::WIDE_CHAR)
+    );
+}
+
+#[test]
+fn grapheme_mode_and_reset() {
+    use alacritty_terminal::term::TermMode;
+    let mut t = term(24, 2);
+    let mut p: Processor = Processor::new();
+    assert!(t.mode().contains(TermMode::GRAPHEME));
+    p.advance(&mut t, "\x1b[?2027l👩🏾‍💻".as_bytes());
+    assert_eq!(t.grid().cursor.point.column.0, 6);
+    p.advance(&mut t, "\x1b[?2027h👩🏾‍💻".as_bytes());
+    assert_eq!(t.grid().cursor.point.column.0, 8);
+    t.set_grapheme_default(false);
+    p.advance(&mut t, b"\x1b[?2027h\x1bc");
+    assert!(!t.mode().contains(TermMode::GRAPHEME));
 }

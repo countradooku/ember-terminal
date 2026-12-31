@@ -1,3 +1,4 @@
+mod access;
 mod commands;
 mod icons;
 mod inspect;
@@ -262,6 +263,10 @@ enum Drag {
     Mouse(u8),
 }
 pub struct Ui {
+    access: std::cell::RefCell<ember_access::Adapter>,
+    access_active: bool,
+    access_pending: bool,
+    access_next: Instant,
     window: Arc<Window>,
     window_label: String,
     r: Renderer,
@@ -316,6 +321,7 @@ pub struct Ui {
 }
 impl Ui {
     fn empty(
+        access: ember_access::Adapter,
         window: Arc<Window>,
         mut r: Renderer,
         settings: Settings,
@@ -354,6 +360,10 @@ impl Ui {
             restore_position: None,
             mode_on_map: None,
             initial_size: PhysicalSize::new(r.width() as u32, r.height() as u32),
+            access: std::cell::RefCell::new(access),
+            access_active: false,
+            access_pending: false,
+            access_next: Instant::now(),
             window,
             r,
             proxy,
@@ -1873,6 +1883,12 @@ impl Ui {
             }
             _ => return Ok(false),
         };
+        self.setting_outcome(outcome)
+    }
+    fn setting_outcome(&mut self, outcome: Outcome) -> Result<bool> {
+        let Some(editor) = &mut self.editor else {
+            return Ok(false);
+        };
         self.window.request_redraw();
         if outcome == Outcome::Edit {
             return Ok(true);
@@ -2066,6 +2082,25 @@ impl Ui {
             self.window.request_redraw()
         }
         let mut next = self.message.as_ref().map(|(_, d)| *d);
+        if self.access_pending {
+            if now >= self.access_next {
+                self.sync_access()
+            } else {
+                next = Some(next.map_or(self.access_next, |v| v.min(self.access_next)))
+            }
+        }
+        if !self.hidden
+            && self.editor.is_none()
+            && self.overlay != Overlay::Overview
+            && let Some(at) = self.screen.animation
+        {
+            if now >= at {
+                self.screen.animation = None;
+                self.window.request_redraw()
+            } else {
+                next = Some(next.map_or(at, |n| n.min(at)))
+            }
+        }
         self.progress_timer(now, &mut next);
         if let Some(at) = self.shortcuts.deadline {
             if now >= at {
@@ -2151,7 +2186,9 @@ impl Ui {
         if self.overlay == Overlay::Overview {
             return self.draw_overview();
         }
+        self.screen.animation = None;
         self.screen.ligatures = self.s.ligatures;
+        self.screen.contextual_shaping = self.s.contextual_shaping;
         self.screen.glide_ms = if self.preedit.is_empty() {
             self.s.cursor_glide_ms
         } else {
@@ -2328,18 +2365,7 @@ impl Ui {
             r.rect(left - 1, top - 1, pw + 2, h + 2, EDGE);
             r.rect(left, top, pw, h, BAR);
             r.rect(left, top, pw, bar, PANEL);
-            let label = match self.overlay {
-                Overlay::Commands => self.menu_name,
-                Overlay::Name => "Tab name",
-                Overlay::PaneName => "Pane",
-                Overlay::WindowName => "Window",
-                Overlay::Find => "Regex",
-                Overlay::ConfirmLocked(_, true) => "Close tab with read-only pane?  Enter / Esc",
-                Overlay::ConfirmLocked(_, false) => "Close read-only pane?  Enter / Esc",
-                Overlay::ConfirmPaste => "Paste line breaks? Enter to paste · Esc to cancel",
-                Overlay::ConfirmAll => "Close ALL windows?  Enter to close · Esc to cancel",
-                _ => "Close this window?  Enter to close · Esc to cancel",
-            };
+            let label = access::label(self.overlay, self.menu_name);
             r.text(left + cw, top + pad, label, accent, left + pw - cw, true);
             if !matches!(
                 self.overlay,

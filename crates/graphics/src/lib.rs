@@ -9,6 +9,8 @@ use std::{
         atomic::{AtomicU64, AtomicUsize, Ordering},
     },
 };
+mod animation;
+use animation::Picture;
 mod placeholder;
 mod sixel;
 use placeholder::Anchor;
@@ -144,7 +146,7 @@ pub struct Effect {
 #[derive(Debug, Default)]
 pub struct Store {
     pub placements: Vec<Placement>,
-    images: Vec<(u32, u32, Arc<Image>)>,
+    images: Vec<Picture>,
     upload: Option<(Params, Upload)>,
     next: u32,
 }
@@ -248,7 +250,10 @@ impl Params {
             return Effect::default();
         }
         let mut keys = format!("i={}", self.id);
-        if matches!(feature, b'T' | b'p' | b't' | b'd' | b'q') {
+        if matches!(
+            feature,
+            b'T' | b'p' | b't' | b'd' | b'q' | b'f' | b'a' | b'c'
+        ) {
             keys += &format!(",e={}", feature as char);
             if matches!(feature, b'T' | b'p') {
                 if self.stay {
@@ -270,7 +275,7 @@ impl Params {
                     keys += &format!(",V={}", self.vertical)
                 }
             }
-            if matches!(feature, b'T' | b't') {
+            if matches!(feature, b'T' | b't' | b'f') {
                 if matches!(self.format, 24 | 100) {
                     keys += &format!(",f={}", self.format)
                 }
@@ -356,11 +361,7 @@ impl Params {
 impl Store {
     pub fn usage(&self) -> (usize, usize) {
         let mut n = self.images.len();
-        let mut bytes = self
-            .images
-            .iter()
-            .map(|(_, _, image)| image.rgba.len())
-            .sum::<usize>();
+        let mut bytes = self.images.iter().map(Picture::bytes).sum::<usize>();
         for p in &self.placements {
             if p.sixel.is_some() {
                 n += 1;
@@ -382,7 +383,7 @@ impl Store {
             let Some(i) = orphan else { break };
             let id = self.placements.remove(i).id;
             if !self.placements.iter().any(|p| p.id == id) {
-                self.images.retain(|e| e.0 != id)
+                self.images.retain(|e| e.id != id)
             }
         }
     }
@@ -404,7 +405,7 @@ impl Store {
     fn free_id(&mut self) -> u32 {
         loop {
             self.next = self.next.wrapping_add(1).max(1);
-            if !self.images.iter().any(|e| e.0 == self.next) {
+            if !self.images.iter().any(|e| e.id == self.next) {
                 return self.next;
             }
         }
@@ -415,12 +416,16 @@ impl Store {
             self.images
                 .iter()
                 .rev()
-                .find(|e| e.1 == p.number)
-                .map_or(0, |e| e.0)
+                .find(|e| e.number == p.number)
+                .map_or(0, |e| e.id)
         } else {
             p.id
         };
         let kind = p.delete.to_ascii_lowercase();
+        if kind == b'f' {
+            self.delete_frame(id, p.rows, p.delete == b'F');
+            return;
+        }
         let (x, y) = if kind == b'c' {
             at
         } else {
@@ -456,10 +461,10 @@ impl Store {
         if p.delete.is_ascii_uppercase() {
             self.images.retain(|e| {
                 let targeted = kind == b'a'
-                    || kind == b'r' && (p.x..=p.y).contains(&e.0)
-                    || removed.contains(&e.0)
-                    || matches!(kind, b'i' | b'n') && e.0 == id;
-                !targeted || self.placements.iter().any(|v| v.id == e.0)
+                    || kind == b'r' && (p.x..=p.y).contains(&e.id)
+                    || removed.contains(&e.id)
+                    || matches!(kind, b'i' | b'n') && e.id == id;
+                !targeted || self.placements.iter().any(|v| v.id == e.id)
             })
         }
     }
@@ -585,10 +590,10 @@ impl Store {
         Ok(effect)
     }
     fn store(&mut self, p: &Params, image: Arc<Image>) {
-        self.images.retain(|v| v.0 != p.id);
+        self.images.retain(|v| v.id != p.id);
         self.placements.retain(|v| v.id != p.id);
         self.make_room(image.rgba.len());
-        self.images.push((p.id, p.number, image))
+        self.images.push(Picture::new(p, image))
     }
     fn make_room(&mut self, incoming: usize) {
         let (mut count, mut bytes) = self.usage();
@@ -596,14 +601,15 @@ impl Store {
             let unplaced = self
                 .images
                 .iter()
-                .position(|e| !self.placements.iter().any(|v| v.id == e.0));
+                .position(|e| !self.placements.iter().any(|v| v.id == e.id));
             if unplaced.is_none()
                 && let Some(i) = self.placements.iter().position(|v| v.sixel.is_some())
             {
                 bytes -= self.placements.remove(i).image.rgba.len()
             } else {
-                let (id, _, old) = self.images.remove(unplaced.unwrap_or(0));
-                bytes -= old.rgba.len();
+                let old = self.images.remove(unplaced.unwrap_or(0));
+                let id = old.id;
+                bytes -= old.bytes();
                 self.placements.retain(|v| v.id != id);
             }
             count -= 1;
@@ -728,22 +734,25 @@ impl Graphics {
             p = header;
             bytes = body;
         }
-        if p.unsupported || !matches!(p.action, b'q' | b'p' | b'T' | b't') {
+        if p.unsupported || !matches!(p.action, b'q' | b'p' | b'T' | b't' | b'f' | b'a' | b'c') {
             return p.reply("ENOTSUP:unsupported graphics option");
         }
+        if matches!(p.action, b'a' | b'c') {
+            return s.animate(&mut p, None);
+        }
         if p.action == b'p' {
-            let Some((id, _, image)) = s.images.iter().rev().find(|e| {
+            let Some(pic) = s.images.iter().rev().find(|e| {
                 if p.number != 0 {
-                    e.1 == p.number
+                    e.number == p.number
                 } else {
-                    e.0 == p.id
+                    e.id == p.id
                 }
             }) else {
                 return p.reply("ENOENT:image not found");
             };
-            p.id = *id;
+            p.id = pic.id;
             return s
-                .place(&p, image.clone(), at, cell)
+                .place(&p, pic.current().clone(), at, cell)
                 .unwrap_or_else(|_| p.reply("EINVAL:invalid placement"));
         }
         if !bytes.append(payload) {
@@ -756,6 +765,9 @@ impl Graphics {
         let Ok(image) = p.decode(std::mem::take(&mut bytes.data)) else {
             return p.reply("EINVAL:invalid or oversized image");
         };
+        if p.action == b'f' {
+            return s.animate(&mut p, Some(image));
+        }
         if p.action == b'q' {
             return p.reply("OK");
         }

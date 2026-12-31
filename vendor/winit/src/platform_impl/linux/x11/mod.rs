@@ -684,10 +684,10 @@ impl ActiveEventLoop {
     pub fn raw_display_handle_rwh_06(
         &self,
     ) -> Result<rwh_06::RawDisplayHandle, rwh_06::HandleError> {
-        let display_handle = rwh_06::XlibDisplayHandle::new(
+        let display_handle = rwh_06::XcbDisplayHandle::new(
             // SAFETY: display will never be null
             Some(
-                std::ptr::NonNull::new(self.xconn.display as *mut _)
+                std::ptr::NonNull::new(self.xconn.xcb_connection().get_raw_xcb_connection())
                     .expect("X11 display should never be null"),
             ),
             self.xconn.default_screen_index() as c_int,

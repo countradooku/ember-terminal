@@ -1,4 +1,5 @@
 #![forbid(unsafe_code)]
+mod shaping;
 use alacritty_terminal::{
     grid::Dimensions,
     index::Point,
@@ -18,11 +19,14 @@ pub const PANEL: u32 = 0x222936;
 pub struct Screen {
     cells: Vec<(Point, Cell)>,
     pub ime: (i32, i32),
+    pub animation: Option<std::time::Instant>,
     pub blinking: bool,
     pub vi: bool,
     glide: ember_motion::Glide,
     pub glide_ms: u16,
     pub ligatures: bool,
+    pub contextual_shaping: bool,
+    word: String,
 }
 const PLACEHOLDER: char = '\u{10eeee}';
 fn encoded_id(color: Color) -> u32 {
@@ -50,7 +54,10 @@ impl Screen {
         self.cells.clear();
         // Keep shaping, texture uploads and Vulkan waits outside of the PTY critical section.
         let (cursor, offset, colors, selection, history, blinking, pictures) = {
-            let t = p.term.lock();
+            let mut t = p.term.lock();
+            if let Some(at) = t.graphics.active.advance(std::time::Instant::now()) {
+                self.animation = Some(self.animation.map_or(at, |n| n.min(at)));
+            }
             let content = t.renderable_content();
             if active {
                 self.vi = content
@@ -60,6 +67,7 @@ impl Screen {
             for entry in content.display_iter {
                 let c = entry.cell;
                 if c.c == ' '
+                    && c.extra.is_none()
                     && c.bg == Color::Named(Named::Background)
                     && c.flags.is_empty()
                     && content.selection.is_none()
@@ -184,6 +192,21 @@ impl Screen {
             let style = u8::from(f.contains(F::BOLD)) + 2 * u8::from(f.contains(F::ITALIC));
             if skip > 0 {
                 skip -= 1
+            } else if self.contextual_shaping
+                && !c.c.is_ascii()
+                && selection.is_none()
+                && back == bg
+                && c.bg == Color::Named(Named::Background)
+                && !f.contains(F::INVERSE)
+                && let Some((following, columns)) = shaping::word(
+                    &self.cells[idx..],
+                    (shape != CursorShape::Hidden).then_some(cursor.point),
+                    ((area.x + area.w - x) / cw) as usize,
+                    &mut self.word,
+                )
+            {
+                skip = following;
+                r.word((x, y), &self.word, columns, style, fg)
             } else if self.ligatures
                 && operator(c.c)
                 && c.extra.is_none()
@@ -208,9 +231,16 @@ impl Screen {
                     tail[j] = cell.c;
                     skip += 1
                 }
-                r.glyph(x, y, c.c, &tail[..skip], style, fg)
+                r.glyph((x, y), c.c, &tail[..skip], (1 + skip) as u8, style, fg)
             } else if !matches!(c.c, '─'..='▟') || !box_glyph(r, x, y, c.c, fg) {
-                r.glyph(x, y, c.c, c.zerowidth().unwrap_or_default(), style, fg)
+                r.glyph(
+                    (x, y),
+                    c.c,
+                    c.zerowidth().unwrap_or_default(),
+                    (w / cw) as u8,
+                    style,
+                    fg,
+                )
             }
             if f.intersects(F::ALL_UNDERLINES) || c.hyperlink().is_some() {
                 let u = c

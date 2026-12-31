@@ -18,6 +18,8 @@ Split your workspace, preview images in the shell, and reopen your layout tomorr
 
 <p align="center"><sub>12.6-second recording of Ember 0.6.0 · <a href="docs/images/graphics.png">Still image</a> · <a href="graphics-demo.py">Run the graphics demo</a></sub></p>
 
+**New in 0.7** · [Complex scripts and color emoji](GUIDE.md#unicode-and-fonts) · [Linux screen reader support](GUIDE.md#accessibility) · [Animated Kitty graphics](GUIDE.md#graphics) · [Six Vulkan and desktop combinations tested](BENCHMARKS.md#release-checks-for-070)
+
 ## Quick start
 
 Build on Linux with a recent stable Rust toolchain, Cargo, a C compiler and a linker. To open a window you’ll need a Vulkan driver and loader, Wayland or X11, libxkbcommon and a monospace font. Ember prefers Hack.
@@ -60,6 +62,15 @@ The normal configuration lives in `$XDG_CONFIG_HOME/ember/config.toml`, usually 
 | **[Inspect a pane](docs/images/inspector.png)** | **[Set a background](docs/images/wallpaper.png)** |
 | [![Terminal inspector with cell colors and graphics usage](docs/images/inspector.png)](docs/images/inspector.png) | [![A dim landscape behind a shell listing Ember crates](docs/images/wallpaper.png)](docs/images/wallpaper.png) |
 
+<details>
+<summary><strong>See color emoji, joined letters and cell alignment</strong></summary>
+
+![Ember displaying emoji sequences, composed Korean syllables, accented letters and multiple scripts in a terminal grid](docs/images/unicode.png)
+
+Run `python3 tools/unicode-demo.py` in a fresh pane. Fonts and fallback coverage depend on your system.
+
+</details>
+
 ### Work across panes and windows
 
 - **Find your place.** Use horizontal or vertical tabs, foreground program icons, live thumbnails and search. Hide the tab bar when only one tab is open.
@@ -74,9 +85,10 @@ Kitty graphics lets a program send a picture once and display it again by ID. Si
 ```sh
 python3 graphics-demo.py
 python3 graphics-demo.py --virtual
+python3 tools/animation-demo.py
 ```
 
-The second demo puts live text inside an image using [Unicode placeholders](GUIDE.md#graphics). Direct transfers work without giving terminal output access to local image files.
+The second demo puts live text inside an image using [Unicode placeholders](GUIDE.md#graphics). The third plays a repeating animation, holds a frame and copies pixels between frames. Direct transfers work without giving terminal output access to local image files.
 
 ## Keyboard shortcuts
 
@@ -100,16 +112,16 @@ Ember batches printable runs, coalesces PTY notifications and shares a Vulkan de
 
 **Measured PTY throughput** on a Ryzen 9 7950X and Radeon RX 7900 XTX running Fedora 45 KDE Wayland. Each row pools 14 timed samples per terminal in a 120 × 36 grid. Higher is faster.
 
-| Input | Ember 0.6.0 | Ghostty 1.4.0 | Difference |
+| Input | Ember 0.7.0 | Ghostty 1.4.0 | Difference |
 |---|---:|---:|---:|
-| ASCII | 158.68 MiB/s | 140.12 MiB/s | +13.2% |
-| ANSI colors | 127.76 MiB/s | 105.77 MiB/s | +20.8% |
-| Mixed Unicode | 159.20 MiB/s | 142.88 MiB/s | +11.4% |
+| ASCII | 149.18 MiB/s | 133.39 MiB/s | +11.8% |
+| ANSI colors | 120.69 MiB/s | 100.88 MiB/s | +19.6% |
+| Mixed Unicode | 136.61 MiB/s | 135.23 MiB/s | +1.0% |
 
-The timer stops when the terminal answers a cursor query. A frame can reach the display later. Interactive latency, frame pacing and other hardware need separate testing. [Methodology and raw results](BENCHMARKS.md) · [Benchmark script](bench.py)
+Mixed Unicode was close. Ghostty led by 0.07 MiB/s in the second round. The timer stops when the terminal answers a cursor query. A frame can reach the display later. Interactive latency, frame pacing and other hardware need separate testing. [Methodology and raw results](BENCHMARKS.md) · [Benchmark script](bench.py)
 
 ## Project status
 
-**0.6.0 is a testing release.** The workspace passed 62 release tests with the default features and 62 with the portable parser. Native Wayland and X11 were tested on one Linux desktop. Complex text shaping, accessibility, Kitty animation and broader driver coverage remain open. See the [Linux compatibility report](COMPATIBILITY.md) for differences from Ghostty and the limits of the memory checks.
+**0.7.0 is a testing release.** The workspace passed 77 release tests with the default features and 77 with the portable parser. The Vulkan checks covered one AMD GPU and two software drivers under Wayland and X11. Full bidirectional text layout, testing with a human screen reader user, longer memory tests and additional hardware remain open. See the [Linux compatibility report](COMPATIBILITY.md) for differences from Ghostty and the limits of the memory checks.
 
 Developers can start with the [workspace map and test commands](GUIDE.md#development). Original Ember code uses the [MIT license](LICENSE). The project adapts parts of Alacritty, VTE and winit. See [origins and licenses](GUIDE.md#origins-and-licenses), [theme credits](THEMES.txt) and [third-party notices](THIRD-PARTY.txt).

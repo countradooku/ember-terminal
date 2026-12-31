@@ -5,3 +5,5 @@ This directory contains a modified copy of [winit 0.30.13](https://crates.io/cra
 Ember adds a Wayland layer surface option in src/platform/wayland.rs and src/platform_impl/linux/mod.rs. The Wayland state and window modules bind the layer shell global, handle its configure and closed events, and create the requested surface role. The new window/role.rs keeps normal XDG operations separate from panel positioning. Regular windows continue to use XDG toplevels. The panel uses Smithay Client Toolkit with on-demand keyboard interaction.
 
 The X11 frame calculations in src/platform_impl/linux/x11/util/geometry.rs preserve server-provided decoration extents on non-reparented windows for correct outer positioning on KWin.
+
+Ember uses the existing XCB connection and matching window and visual IDs for raw-window-handle 0.6 on X11. The changes in src/platform_impl/linux/x11/window.rs and mod.rs allow Vulkan presentation with drivers supporting VK_KHR_xcb_surface, including SwiftShader builds without VK_KHR_xlib_surface.
