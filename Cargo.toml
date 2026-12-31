@@ -3,7 +3,7 @@ name = "ember-term"
 version = "0.11.0"
 edition = "2024"
 license = "MIT AND Apache-2.0"
-description = "A Linux terminal with a Vulkan renderer"
+description = "A GPU terminal for Linux and macOS, rendered with Vulkan or Metal"
 [workspace]
 resolver = "3"
 members = ["crates/*"]
@@ -27,11 +27,11 @@ cosmic-text = "0.14"
 pollster = "0.4"
 serde = {version="1", features=["derive"]}
 toml = "0.9"
-wgpu = {version="25", default-features=false, features=["vulkan","wgsl"]}
+wgpu = {version="25", default-features=false, features=["vulkan","metal","wgsl"]}
 winit = "0.30"
 unicode-width = "0.2"
 rustc-hash = "2"
-rustix = {version = "1", features = ["event","process"]}
+rustix = {version = "1", features = ["event","process","system"]}
 regex = "1"
 
 ember-config = { path = "crates/config" }
@@ -42,6 +42,7 @@ ember-session = { path = "crates/session" }
 ember-input = { path = "crates/input" }
 ember-paint = { path = "crates/paint" }
 ember-theme = { path = "crates/theme" }
+ember-macos = { path = "crates/macos" }
 
 [dependencies]
 ember-text = { path = "crates/text" }
@@ -64,6 +65,12 @@ arboard.workspace = true
 regex.workspace = true
 anyhow.workspace = true
 pollster.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+ember-macos.workspace = true
+
+[dev-dependencies]
+rustix.workspace = true
 
 [profile.release]
 opt-level = 3

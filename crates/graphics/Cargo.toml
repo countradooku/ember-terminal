@@ -9,3 +9,6 @@ base64-simd = "0.8"
 png = "0.18"
 flate2 = "1"
 rustix = { workspace = true, features = ["fs"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+ember-macos.workspace = true

@@ -2,9 +2,9 @@
 //! Keep the actual tabs (including PTYs, scrollback and image data) alive.
 use super::*;
 use ember_desktop::quick::Visibility;
+use platform::LayerEdge;
 use winit::{
     dpi::PhysicalPosition,
-    platform::wayland::{ActiveEventLoopExtWayland, LayerEdge},
     window::{WindowAttributes, WindowLevel},
 };
 
@@ -75,15 +75,22 @@ impl App {
     ) -> Result<WindowAttributes> {
         let edge = edge(&self.settings.quick_terminal_position);
         let percent = self.settings.quick_terminal_size;
-        self.quick.wayland = el.is_wayland();
+        self.quick.wayland = platform::wayland(el);
         if self.quick.wayland {
-            Ok(attrs.with_layer_surface(edge, percent))
+            Ok(platform::layer(attrs, edge, percent))
         } else {
             let monitor = el
                 .primary_monitor()
                 .or_else(|| el.available_monitors().next())
-                .ok_or_else(|| anyhow::anyhow!("No X11 monitor"))?;
-            let (size, pos) = geometry(edge, monitor.size(), monitor.position(), percent);
+                .ok_or_else(|| anyhow::anyhow!("No monitor"))?;
+            // Stay clear of the macOS menu bar and Dock.
+            let [top, right, bottom, left] = platform::reserved(monitor.scale_factor());
+            let (mut size, mut origin) = (monitor.size(), monitor.position());
+            size.width = size.width.saturating_sub(left + right).max(1);
+            size.height = size.height.saturating_sub(top + bottom).max(1);
+            origin.x += left as i32;
+            origin.y += top as i32;
+            let (size, pos) = geometry(edge, size, origin, percent);
             Ok(attrs
                 .with_decorations(false)
                 .with_window_level(WindowLevel::AlwaysOnTop)
@@ -113,7 +120,9 @@ impl App {
             ui.spawn(None, None, &[])?;
         }
         self.quick.id = Some(ui.window.id());
+        let window = ui.window.clone();
         self.show(ui);
+        platform::panel_shown(&window);
         Ok(())
     }
 
@@ -134,6 +143,7 @@ impl App {
             inspector: ui.inspector.open,
             mouse_reports: ui.mouse_reports,
         });
+        platform::panel_hidden();
     }
 
     pub(super) fn visibility(&mut self, el: &ActiveEventLoop, request: Visibility) -> Result<()> {

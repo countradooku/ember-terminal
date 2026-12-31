@@ -4,6 +4,11 @@ version.workspace=true
 edition.workspace=true
 license="MIT"
 [dependencies]
-dbus = {version="0.9", features=["vendored"]}
 anyhow.workspace=true
 rustix={workspace=true,features=["fs"]}
+
+[target.'cfg(target_os = "linux")'.dependencies]
+dbus = {version="0.9", features=["vendored"]}
+
+[target.'cfg(target_os = "macos")'.dependencies]
+ember-macos.workspace = true

@@ -1,27 +1,6 @@
 //! Derive tab icons from the foreground process group. Never read command arguments.
 use super::*;
 
-fn foreground(stat: &str) -> Option<u32> {
-    stat.rsplit_once(')')?
-        .1
-        .split_whitespace()
-        .nth(5)?
-        .parse::<u32>()
-        .ok()
-        .filter(|n| *n != 0)
-}
-pub(super) fn program(pid: u32) -> String {
-    let fg = std::fs::read_to_string(format!("/proc/{pid}/stat"))
-        .ok()
-        .and_then(|s| foreground(&s))
-        .unwrap_or(pid);
-    std::fs::read_to_string(format!("/proc/{fg}/comm"))
-        .unwrap_or_default()
-        .trim()
-        .chars()
-        .filter(|c| !c.is_control())
-        .collect()
-}
 type Mask = [u16; 12];
 const SHELL: Mask = [
     0, 0xfff, 0x801, 0xb01, 0x981, 0x8c1, 0x981, 0xb7d, 0x801, 0xfff, 0, 0,
@@ -104,12 +83,8 @@ pub(super) fn draw(r: &mut Renderer, name: &str, locked: bool, x: i32, y: i32) {
 mod tests {
     use super::*;
     #[test]
-    fn parses_proc_stat_with_unusual_names() {
-        assert_eq!(
-            foreground("120 (a job) here) S 1 11 22 33 1324 0"),
-            Some(1324)
-        );
-        assert_eq!(foreground("12 (cmd) S 1 11 22 33 -1 0"), None);
+    fn programs_have_their_own_symbols() {
         assert_ne!(symbol("bash", false), symbol("vim", false));
+        assert_ne!(symbol("bash", false), symbol("bash", true));
     }
 }

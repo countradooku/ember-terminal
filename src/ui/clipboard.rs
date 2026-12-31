@@ -127,7 +127,7 @@ impl Ui {
                 ))
             }
             AfterExport::Open => {
-                let mut cmd = std::process::Command::new("xdg-open");
+                let mut cmd = platform::opener(true);
                 cmd.arg(path.canonicalize()?);
                 self.launch(cmd)
             }

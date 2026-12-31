@@ -95,11 +95,18 @@ pub struct Settings {
     pub accent: String,
     pub selection: String,
     pub palette: Vec<String>,
+    /// Which Option keys act as Alt on macOS. The others type symbols.
+    pub macos_option_as_alt: String,
 }
+pub const DEFAULT_FONT: &str = if cfg!(target_os = "macos") {
+    "Menlo"
+} else {
+    "Hack"
+};
 impl Default for Settings {
     fn default() -> Self {
         Self {
-            font: "Hack".into(),
+            font: DEFAULT_FONT.into(),
             key_sequence_timeout_ms: 2000,
             tab_bar: "always".into(),
             new_tab_position: "end".into(),
@@ -166,6 +173,7 @@ impl Default for Settings {
             accent: "#ffb478".into(),
             selection: "#385279".into(),
             palette: vec![],
+            macos_option_as_alt: "none".into(),
         }
     }
 }
@@ -221,6 +229,13 @@ impl Settings {
             s.notify_on_command_finish_after_ms <= 86_400_000,
             "Command delay must be at most one day"
         );
+        ensure!(
+            matches!(
+                s.macos_option_as_alt.as_str(),
+                "none" | "left" | "right" | "both"
+            ),
+            "macos_option_as_alt must be none, left, right or both"
+        );
         ensure!(s.image_storage_mib <= 96, "image_storage_mib must be 0–96");
         if !s.kitty_image_directory.is_empty() {
             let path = std::path::Path::new(&s.kitty_image_directory);
@@ -230,9 +245,18 @@ impl Settings {
                     && !path
                         .components()
                         .any(|c| matches!(c, std::path::Component::ParentDir))
-                    && !["/dev", "/proc", "/sys", "/etc", "/run/user"]
-                        .iter()
-                        .any(|p| path.starts_with(p))
+                    && ![
+                        "/dev",
+                        "/proc",
+                        "/sys",
+                        "/etc",
+                        "/run/user",
+                        "/private/etc",
+                        "/System",
+                        "/Library"
+                    ]
+                    .iter()
+                    .any(|p| path.starts_with(p))
                     && std::env::var_os("HOME")
                         .is_none_or(|home| path != std::path::Path::new(&home))
                     && s.kitty_image_directory.len() <= 4096

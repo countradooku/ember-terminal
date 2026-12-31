@@ -19,3 +19,6 @@ ember-wallpaper = {path="../wallpaper"}
 ember-config.workspace = true
 ember-text = { path = "../text" }
 ember-color = { path = "../color" }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+ember-macos.workspace = true

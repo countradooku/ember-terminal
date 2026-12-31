@@ -94,6 +94,10 @@ impl Ui {
         let grid = self.overview_grid(matches.len());
         let max = matches.len().saturating_sub(1);
         let step = |i: usize, d: isize| i.saturating_add_signed(d).min(max);
+        #[cfg(target_os = "macos")]
+        if self.overlay_command(&e) {
+            return;
+        }
         match e.logical_key.as_ref() {
             Key::Named(N::Escape) => self.overlay = Overlay::None,
             Key::Character(c)

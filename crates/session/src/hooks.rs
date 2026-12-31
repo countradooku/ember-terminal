@@ -46,10 +46,15 @@ impl Hooks {
         if name == Some("bash") {
             hooks.write(
                 "bashrc",
-                concat!(
-                    "if [[ -r ~/.bashrc ]]; then source ~/.bashrc; fi\n",
-                    include_str!("../../../shell/ember.bash")
-                ),
+                &[
+                    if cfg!(target_os = "macos") {
+                        include_str!("../../../shell/start-login.bash")
+                    } else {
+                        "if [[ -r ~/.bashrc ]]; then source ~/.bashrc; fi\n"
+                    },
+                    include_str!("../../../shell/ember.bash"),
+                ]
+                .concat(),
             )?;
             options.shell = Some(Shell::new(
                 exe,
@@ -58,6 +63,7 @@ impl Hooks {
         } else {
             // Run the real .zshenv before .zshrc. Preserve any ZDOTDIR it sets.
             hooks.write(".zshenv", include_str!("../../../shell/start.zshenv"))?;
+            hooks.write(".zprofile", include_str!("../../../shell/start.zprofile"))?;
             hooks.write(
                 ".zshrc",
                 concat!(
@@ -81,7 +87,7 @@ impl Hooks {
 }
 impl Drop for Hooks {
     fn drop(&mut self) {
-        for name in ["bashrc", ".zshenv", ".zshrc"] {
+        for name in ["bashrc", ".zshenv", ".zprofile", ".zshrc"] {
             let _ = fs::remove_file(self.0.join(name));
         }
         let _ = fs::remove_dir(&self.0);

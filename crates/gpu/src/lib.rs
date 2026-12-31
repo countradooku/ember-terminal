@@ -12,6 +12,25 @@ use wgpu as w;
 use winit::window::Window;
 
 const SIDE: u32 = 2048;
+const BACKEND: w::Backends = if cfg!(target_os = "macos") {
+    w::Backends::METAL
+} else {
+    w::Backends::VULKAN
+};
+// A terminal never needs the discrete GPU of an Intel MacBook, which costs
+// battery for as long as any window uses it.
+const POWER: w::PowerPreference = if cfg!(target_os = "macos") {
+    w::PowerPreference::LowPower
+} else {
+    w::PowerPreference::HighPerformance
+};
+// The renderer writes premultiplied colors. CAMetalLayer composites exactly
+// that, but wgpu names its only transparent mode PostMultiplied.
+const TRANSPARENT: w::CompositeAlphaMode = if cfg!(target_os = "macos") {
+    w::CompositeAlphaMode::PostMultiplied
+} else {
+    w::CompositeAlphaMode::PreMultiplied
+};
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
 struct Quad {
@@ -305,10 +324,10 @@ impl Font {
     }
 }
 
-/// One Vulkan connection per window group. Surfaces, uniform buffers and
+/// One Vulkan or Metal connection per window group. Surfaces, uniform buffers and
 /// glyph atlases remain private to each window for independent DPI and zoom.
 #[derive(Clone)]
-pub struct Vulkan {
+pub struct Gpu {
     wallpapers: wallpaper::Cache,
     instance: w::Instance,
     adapter: w::Adapter,
@@ -355,7 +374,7 @@ impl Renderer {
         window: Arc<Window>,
         family: String,
         size: f32,
-        shared: &mut Option<Vulkan>,
+        shared: &mut Option<Gpu>,
     ) -> Result<Self> {
         let (surface, adapter, device, queue) = if let Some(v) = shared.as_ref() {
             let surface = v.instance.create_surface(window.clone())?;
@@ -367,19 +386,20 @@ impl Renderer {
             )
         } else {
             let instance = w::Instance::new(&w::InstanceDescriptor {
-                backends: w::Backends::VULKAN,
+                backends: BACKEND,
                 ..Default::default()
             });
             let surface = instance.create_surface(window.clone())?;
             let adapter = instance
                 .request_adapter(&w::RequestAdapterOptions {
                     compatible_surface: Some(&surface),
-                    power_preference: w::PowerPreference::HighPerformance,
+                    power_preference: POWER,
                     ..Default::default()
                 })
                 .await
-                .context("No Vulkan adapter with presentation support")?;
-            eprintln!("Ember · Vulkan · {}", adapter.get_info().name);
+                .with_context(|| format!("No {BACKEND:?} adapter with presentation support"))?;
+            let info = adapter.get_info();
+            eprintln!("Ember · {:?} · {}", info.backend, info.name);
             let limits = w::Limits::default().using_resolution(adapter.limits());
             let (device, queue) = adapter
                 .request_device(&w::DeviceDescriptor {
@@ -387,7 +407,7 @@ impl Renderer {
                     ..Default::default()
                 })
                 .await?;
-            *shared = Some(Vulkan {
+            *shared = Some(Gpu {
                 wallpapers: Default::default(),
                 instance,
                 adapter: adapter.clone(),
@@ -410,9 +430,9 @@ impl Renderer {
         if surface
             .get_capabilities(&adapter)
             .alpha_modes
-            .contains(&w::CompositeAlphaMode::PreMultiplied)
+            .contains(&TRANSPARENT)
         {
-            config.alpha_mode = w::CompositeAlphaMode::PreMultiplied;
+            config.alpha_mode = TRANSPARENT;
         }
         config.present_mode = w::PresentMode::AutoVsync;
         config.desired_maximum_frame_latency = 2;
@@ -486,7 +506,9 @@ impl Renderer {
             ],
         });
         let vertices = Self::instances(&device, 256 * 1024);
-        let mut system = FontSystem::new();
+        #[cfg(target_os = "macos")]
+        ember_macos::window::use_srgb(&window);
+        let mut system = font_system();
         let family = if system.db().faces().any(|f| {
             f.families
                 .iter()
@@ -582,14 +604,14 @@ impl Renderer {
         }
     }
     pub fn appearance(&mut self, features: &std::collections::BTreeMap<String, u32>, opacity: u8) {
-        self.opacity = if self.config.alpha_mode == w::CompositeAlphaMode::PreMultiplied {
+        self.opacity = if self.config.alpha_mode == TRANSPARENT {
             opacity as f64 / 100.
         } else {
             if opacity != 100 {
                 static WARNING: std::sync::Once = std::sync::Once::new();
                 WARNING.call_once(|| {
                     eprintln!(
-                        "Ember · This Vulkan surface does not support premultiplied transparency"
+                        "Ember · This display surface does not support premultiplied transparency"
                     )
                 })
             }
@@ -1166,8 +1188,16 @@ impl Renderer {
     }
 }
 
+fn font_system() -> FontSystem {
+    #[allow(unused_mut)]
+    let mut system = FontSystem::new();
+    // The usual default is Courier New, which is too light for a terminal.
+    #[cfg(target_os = "macos")]
+    system.db_mut().set_monospace_family("Menlo");
+    system
+}
 pub fn monospace_fonts() -> Vec<String> {
-    families(&FontSystem::new())
+    families(&font_system())
 }
 fn families(system: &FontSystem) -> Vec<String> {
     let mut names: Vec<_> = system

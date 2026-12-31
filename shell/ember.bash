@@ -1,4 +1,4 @@
-# Source once at the end of .bashrc. Bash 5.1+ supports array PROMPT_COMMAND.
+# Source once at the end of .bashrc. Output markers need PS0 from Bash 4.4.
 [[ $- == *i* && $TERM_PROGRAM == Ember ]] || return 0
 _ember_prompt() {
   local code=$?
@@ -7,5 +7,10 @@ _ember_prompt() {
 }
 if [[ " ${PROMPT_COMMAND[*]} " != *' _ember_prompt '* ]]; then
   PS0=$'\033]133;C\007'"${PS0-}"
-  PROMPT_COMMAND=(_ember_prompt "${PROMPT_COMMAND[@]}")
+  if (( BASH_VERSINFO[0] * 100 + BASH_VERSINFO[1] >= 501 )); then
+    PROMPT_COMMAND=(_ember_prompt "${PROMPT_COMMAND[@]}")
+  else
+    # Older versions, such as the one in macOS, run only the first element.
+    PROMPT_COMMAND="_ember_prompt ${PROMPT_COMMAND:+; $PROMPT_COMMAND}"
+  fi
 fi

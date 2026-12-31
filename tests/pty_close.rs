@@ -2,7 +2,6 @@
 use alacritty_terminal::event::WindowSize;
 use alacritty_terminal::tty::{self, Options, Shell};
 use std::io::{ErrorKind, Read};
-use std::path::PathBuf;
 use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
@@ -25,7 +24,7 @@ fn closing_the_master_unblocks_a_reader_ignoring_hangup() {
         cell_height: 16,
     };
     let pty = tty::new(&opts, size, 1).unwrap();
-    let path = PathBuf::from(format!("/proc/{}", pty.child().id()));
+    let child = rustix::process::Pid::from_child(pty.child());
     let limit = Duration::from_secs(3);
     let start = Instant::now();
     loop {
@@ -46,7 +45,7 @@ fn closing_the_master_unblocks_a_reader_ignoring_hangup() {
     rx.recv_timeout(limit)
         .expect("PTY worker blocked on child exit");
     let start = Instant::now();
-    while path.exists() {
+    while rustix::process::test_kill_process(child).is_ok() {
         assert!(start.elapsed() < limit, "child was not reaped");
         thread::sleep(Duration::from_millis(10));
     }

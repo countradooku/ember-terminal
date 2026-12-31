@@ -5,9 +5,9 @@ use std::ptr;
 
 use objc2::rc::{Retained, WeakId};
 use objc2::runtime::{AnyObject, Sel};
-use objc2::{declare_class, msg_send_id, mutability, sel, ClassType, DeclaredClass};
+use objc2::{msg_send, declare_class, msg_send_id, mutability, sel, ClassType, DeclaredClass};
 use objc2_app_kit::{
-    NSApplication, NSCursor, NSEvent, NSEventPhase, NSResponder, NSTextInputClient,
+    NSApplication, NSCursor, NSEvent, NSEventModifierFlags, NSEventPhase, NSResponder, NSTextInputClient,
     NSTrackingRectTag, NSView, NSViewFrameDidChangeNotification,
 };
 use objc2_foundation::{
@@ -139,6 +139,9 @@ pub struct ViewState {
 
     /// The state of the `Option` as `Alt`.
     option_as_alt: Cell<OptionAsAlt>,
+
+    // Ember: tells typed text from text inserted by other input services.
+    in_key_down: Cell<bool>,
 }
 
 declare_class!(
@@ -407,6 +410,14 @@ declare_class!(
 
             let is_control = string.chars().next().is_some_and(|c| c.is_control());
 
+            // Ember: the emoji picker and dictation insert text without a key
+            // press or marked text. Report it as a commit too.
+            let direct = !self.ivars().in_key_down.get();
+            if direct && unsafe { !self.hasMarkedText() } && !string.is_empty() {
+                self.queue_event(WindowEvent::Ime(Ime::Commit(string)));
+                return;
+            }
+
             // Commit only if we have marked text.
             if unsafe { self.hasMarkedText() } && self.is_ime_enabled() && !is_control {
                 self.queue_event(WindowEvent::Ime(Ime::Preedit(String::new(), None)));
@@ -465,7 +476,9 @@ declare_class!(
             // is not handled by IME and should be handled by the application)
             if self.ivars().ime_allowed.get() {
                 let events_for_nsview = NSArray::from_slice(&[&*event]);
+                self.ivars().in_key_down.set(true);
                 unsafe { self.interpretKeyEvents(&events_for_nsview) };
+                self.ivars().in_key_down.set(false);
 
                 // If the text was committed we must treat the next keyboard event as IME related.
                 if self.ivars().ime_state.get() == ImeState::Committed {
@@ -495,6 +508,33 @@ declare_class!(
                     is_synthetic: false,
                 });
             }
+        }
+
+        // Ember: offer Command keys to the application before the menu bar, so
+        // its own bindings and dialogs take precedence. Leave the standard
+        // app, window and emoji shortcuts to AppKit.
+        #[method(performKeyEquivalent:)]
+        fn perform_key_equivalent(&self, event: &NSEvent) -> bool {
+            trace_scope!("performKeyEquivalent:");
+            let flags = unsafe { event.modifierFlags() };
+            let key = unsafe { event.charactersIgnoringModifiers() }
+                .map(|s| s.to_string().to_lowercase())
+                .unwrap_or_default();
+            let shift = flags.contains(NSEventModifierFlags::NSEventModifierFlagShift);
+            let control = flags.contains(NSEventModifierFlags::NSEventModifierFlagControl);
+            let reserved = match key.as_str() {
+                "q" | "h" | "m" => !shift,
+                "`" | "~" => true,
+                " " => control,
+                _ => false,
+            };
+            let ours = flags.contains(NSEventModifierFlags::NSEventModifierFlagCommand)
+                && !reserved
+                && self.window().isKeyWindow();
+            if ours {
+                let _: () = unsafe { msg_send![self, keyDown: event] };
+            }
+            ours
         }
 
         #[method(keyUp:)]
@@ -807,6 +847,7 @@ impl WinitView {
             accepts_first_mouse,
             _ns_window: WeakId::new(&window.retain()),
             option_as_alt: Cell::new(option_as_alt),
+            in_key_down: Cell::new(false),
         });
         let this: Retained<Self> = unsafe { msg_send_id![super(this), init] };
 
