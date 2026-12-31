@@ -1,0 +1,19 @@
+[package]
+name = "ember-gpu"
+version.workspace = true
+edition.workspace = true
+license = "MIT"
+
+[dependencies]
+ember-layout.workspace = true
+anyhow.workspace = true
+bytemuck.workspace = true
+cosmic-text.workspace = true
+rustc-hash.workspace = true
+unicode-width.workspace = true
+wgpu.workspace = true
+winit.workspace = true
+ember-graphics = {path="../graphics"}
+
+ember-wallpaper = {path="../wallpaper"}
+ember-config.workspace = true

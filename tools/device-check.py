@@ -1,0 +1,31 @@
+import os,tty,select,time
+tty.setraw(0)
+def check(b,r):
+    os.write(1,b);answer=b'';end=time.time()+2
+    while len(answer)<len(r) and time.time()<end and select.select([0],[],[],1)[0]:
+        answer+=os.read(0,128)
+    print(repr(answer),file=log,flush=True)
+    assert answer==r,(r,answer)
+import sys
+with open(sys.argv[1],"x") as log:
+    check(b'\x1b[?996n',b'\x1b[?997;1n')
+    check(b'\x1b[?2031h\x1b[?2031$p',b'\x1b[?2031;1$y')
+    check(b'\x1b[16t',b'\x1b[6;21;10t')
+    check(b'\x1b[c',b'\x1b[?62;4c')
+    check(b'\x1b_Gi=3456,s=1,v=1,a=q,t=d,f=24;AAAA\x1b\\',b'\x1b_Gi=3456;OK\x1b\\')
+    check(b'\x1b_Ga=q,i=42,e=T,C=1,U=1\x1b\\',b'\x1b_Gi=42,e=T,C=1,U=1;OK\x1b\\')
+    check(b'\x1b_Ga=T,i=82,p=3,U=1,c=8,r=4,s=1,v=1,f=24;AAAA\x1b\\',b'\x1b_Gi=82,p=3;OK\x1b\\')
+    check(b'\x1b_Ga=p,i=82,p=4,P=82,Q=3,H=1,V=-1\x1b\\',b'\x1b_Gi=82,p=4;OK\x1b\\')
+    check(b'\x1b_Ga=d,d=I,i=82,p=3\x1b\\\x1b_Ga=p,i=82\x1b\\',b'\x1b_Gi=82;ENOENT:image not found\x1b\\')
+    for code,initial in [(80,2),(1070,1),(8452,2)]:
+        cmd=f'\x1b[?{code}'.encode()
+        check(cmd+b'$p',cmd+f';{initial}$y'.encode())
+        for enabled in (1,2,initial):
+            check(cmd+(b'h' if enabled==1 else b'l')+cmd+b'$p',cmd+f';{enabled}$y'.encode())
+    check(b'\x1b[?1;1;0S',b'\x1b[?1;0;1024S')
+    check(b'\x1b[?1;3;600S',b'\x1b[?1;3S')
+    w,h=os.get_terminal_size()
+    check(b'\x1b[?2;1;0S',f'\x1b[?2;0;{10*w};{21*h}S'.encode())
+    check(b'\x1b[?80h\x1b[4;6H\x1bP2;1q!40~\x1b\\\x1b[6n',b'\x1b[4;6R')
+    check(b'\x1b[?80l\x1b[?8452h\x1bP2;1q!40~\x1b\\\x1b[6n',b'\x1b[5;10R')
+    print("ok",file=log)

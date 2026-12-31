@@ -1,0 +1,26 @@
+[Desktop Entry]
+Type=Application
+Name=Ember
+GenericName=Terminal Emulator
+Comment=Open a Linux terminal with Vulkan rendering
+Icon=ember
+Exec=ember
+TryExec=ember
+Terminal=false
+Categories=System;TerminalEmulator;
+Keywords=shell;terminal;console;command;
+StartupWMClass=ember
+X-TerminalArgExec=-e
+X-TerminalArgDir=--working-directory=
+X-TerminalArgTitle=--title=
+X-TerminalArgAppId=--class=
+X-TerminalArgHold=--wait-after-command
+Actions=Fresh;Quick;
+
+[Desktop Action Fresh]
+Name=New Window Without Restoring Sessions
+Exec=ember --fresh
+
+[Desktop Action Quick]
+Name=Toggle Quick Terminal
+Exec=ember --quick-terminal

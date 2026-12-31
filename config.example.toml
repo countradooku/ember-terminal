@@ -1,0 +1,82 @@
+# Copy to ~/.config/ember/config.toml or pass --config FILE.
+font = "Hack"
+background_opacity = 100 # percent, minimum 10
+# light_theme = "Daylight"
+# dark_theme = "Graphite"
+# font_features = { zero = 1, ss01 = 1, calt = 0 }
+font_size = 16.0
+ligatures = true
+line_height = 1.32
+padding = 8
+scroll_speed = 3
+copy_on_select = false
+confirm_close = true
+vertical_tabs = false
+key_sequence_timeout_ms = 2000 # zero waits indefinitely
+tab_bar = "always" # Auto hides the bar when there is just one tab.
+new_tab_position = "end" # Current inserts after the active tab.
+close_tab_focus = "right" # Choose the next active tab when one closes.
+focus_follows_mouse = false # Focus the pane under the pointer.
+window_inherit_font_size = false # Share the current zoom with new windows.
+window_inherit_directory = true # Start new windows in the current folder.
+tab_inherit_directory = true # Start new tabs in the current folder.
+split_inherit_directory = true # Start splits in the current folder.
+selection_clear_on_typing = true # Clear selection on typing, paste and IME.
+selection_clear_on_copy = false # Clear selection after Ctrl Shift C.
+
+quick_terminal_position = "top" # top, bottom, left, right, center
+quick_terminal_size = 40 # percent of output depth, 15–100
+quick_terminal_autohide = true
+background_blur = false # compositor dependent
+background_image = "" # absolute path or ~/Pictures/landscape.png
+background_image_fit = "contain" # contain, cover, stretch, none
+background_image_position = "center" # e.g. top-left, center-right, bottom-center
+background_image_repeat = false
+background_image_opacity = 100 # relative percent, try 25 for a subtle image
+tab_icons = true
+restore_session = false
+inline_images = true
+cursor = "block" # block, underline, bar
+blink = false
+cursor_glide_ms = 90 # 0 disables cursor animation
+scrollback = 10000
+osc52_copy = false
+desktop_notifications = false # permit OSC 9 and OSC 777 desktop messages
+trust_osc7 = false # permit local file URIs to set the inherited directory
+# Leave empty to follow your default shell. Example: ["/bin/bash", "-l"]
+shell_integration = false
+shell = []
+background = "#101318"
+foreground = "#dce3ed"
+accent = "#ffb478"
+selection = "#385279"
+palette = [
+    "#262b35", "#f48786", "#93d6a5", "#f2c078",
+    "#82b3ff", "#cba6ff", "#74d6d1", "#d3dbeb",
+    "#79849b", "#ffa5a2", "#b0f0b2", "#ffdba0",
+    "#accdff", "#e1bbff", "#99f4e3", "#ffffff",
+]
+
+[profiles]
+"Clean Bash" = ["/bin/bash", "--noprofile", "--norc", "-i"]
+"Process monitor" = ["top"]
+
+[bindings]
+# Lowercase chords use ctrl, alt, shift, super in that order, then a key.
+# "ctrl+shift+u" = "Toggle read-only pane"
+# "ctrl+shift+x" = "Export scrollback"
+# "ctrl+shift+l" = "unbound"
+# "f6" = "set_font_size:20"
+# "f7" = "goto_tab:2"
+# "f8" = "search:warning"
+# "f9" = "scroll_page_fractional:0.5"
+# "ctrl+code:keyh" = "cursor_key:left"
+# "ctrl+g h" = "Split left"
+# "ctrl+g k" = "Split above"
+# "ctrl+g r" = "table:resize"
+# [key_tables.resize]
+# h = "Resize split left"
+# l = "Resize split right"
+# k = "Resize split up"
+# j = "Resize split down"
+# enter = "leave"

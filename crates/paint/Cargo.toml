@@ -1,0 +1,14 @@
+[package]
+name = "ember-paint"
+version.workspace = true
+edition.workspace = true
+license = "MIT"
+
+[dependencies]
+alacritty_terminal.workspace = true
+ember-gpu.workspace = true
+ember-session.workspace = true
+ember-theme.workspace = true
+ember-motion.workspace = true
+ember-layout.workspace = true
+ember-graphics = {path="../graphics"}

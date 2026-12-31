@@ -1,0 +1,13 @@
+[package]
+name = "ember-session"
+version.workspace = true
+edition.workspace = true
+license = "MIT"
+
+[dependencies]
+alacritty_terminal.workspace = true
+ember-config.workspace = true
+ember-layout.workspace = true
+ember-theme.workspace = true
+anyhow.workspace = true
+rustix.workspace = true

@@ -1,0 +1,77 @@
+[package]
+name = "ember-term"
+version = "0.6.0"
+edition = "2024"
+license = "MIT AND Apache-2.0"
+description = "A Linux terminal with a Vulkan renderer"
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+exclude = ["vendor/winit", "vendor/vte", "vendor/alacritty_terminal"]
+
+[workspace.package]
+version = "0.6.0"
+edition = "2024"
+
+[[bin]]
+name = "ember"
+path = "src/main.rs"
+
+[workspace.dependencies]
+bitflags = "2"
+alacritty_terminal = "0.26"
+anyhow = "1"
+arboard = { version = "3.6", default-features = false, features = ["wayland-data-control"] }
+bytemuck = {version = "1", features = ["derive"]}
+cosmic-text = "0.14"
+pollster = "0.4"
+serde = {version="1", features=["derive"]}
+toml = "0.9"
+wgpu = {version="25", default-features=false, features=["vulkan","wgsl"]}
+winit = "0.30"
+unicode-width = "0.2"
+rustc-hash = "2"
+rustix = {version = "1", features = ["event","process"]}
+regex = "1"
+
+ember-config = { path = "crates/config" }
+ember-gpu = { path = "crates/gpu" }
+ember-layout = { path = "crates/layout" }
+ember-motion = { path = "crates/motion" }
+ember-session = { path = "crates/session" }
+ember-input = { path = "crates/input" }
+ember-paint = { path = "crates/paint" }
+ember-theme = { path = "crates/theme" }
+
+[dependencies]
+ember-desktop={path="crates/desktop"}
+ember-restore = {path="crates/restore"}
+ember-settings = {path="crates/settings"}
+ember-config.workspace = true
+ember-gpu.workspace = true
+ember-layout.workspace = true
+ember-session.workspace = true
+ember-input.workspace = true
+ember-paint.workspace = true
+ember-theme.workspace = true
+alacritty_terminal.workspace = true
+winit.workspace = true
+arboard.workspace = true
+regex.workspace = true
+anyhow.workspace = true
+pollster.workspace = true
+
+[profile.release]
+opt-level = 3
+strip = "symbols"
+[profile.dev]
+debug = 0
+
+[patch.crates-io]
+winit = {path="vendor/winit"}
+alacritty_terminal = {path="vendor/alacritty_terminal"}
+vte = {path="vendor/vte"}
+
+[features]
+default = ["simd"]
+simd = ["alacritty_terminal/ember-simd"]

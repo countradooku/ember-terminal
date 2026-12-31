@@ -1,0 +1,872 @@
+#![forbid(unsafe_code)]
+//! In-memory image transports only. A PTY can never name a file or shared memory object.
+use anyhow::{Result, bail, ensure};
+use base64::{Engine, engine::general_purpose::STANDARD};
+use std::{
+    io::{Cursor, Read},
+    sync::{
+        Arc,
+        atomic::{AtomicU64, AtomicUsize, Ordering},
+    },
+};
+mod placeholder;
+mod sixel;
+use placeholder::Anchor;
+pub use placeholder::{Marker, resolve};
+
+const MAX_PIXELS: usize = 4096 * 1024;
+const MAX_DATA: usize = MAX_PIXELS * 4;
+static RETAINED: AtomicUsize = AtomicUsize::new(0);
+static IN_FLIGHT: AtomicUsize = AtomicUsize::new(0);
+#[derive(Default, Debug)]
+struct Upload {
+    data: Vec<u8>,
+    charged: usize,
+}
+impl Drop for Upload {
+    fn drop(&mut self) {
+        IN_FLIGHT.fetch_sub(self.charged, Ordering::Relaxed);
+    }
+}
+impl Upload {
+    fn append(&mut self, payload: &[u8]) -> bool {
+        if payload.len() > 8192
+            || STANDARD.decode_vec(payload, &mut self.data).is_err()
+            || self.data.len() > MAX_DATA
+        {
+            return false;
+        }
+        let additional = self.data.capacity().saturating_sub(self.charged);
+        if IN_FLIGHT
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |n| {
+                (n + additional <= 64 * 1024 * 1024).then_some(n + additional)
+            })
+            .is_err()
+        {
+            return false;
+        }
+        self.charged += additional;
+        true
+    }
+}
+static SEQUENCE: AtomicU64 = AtomicU64::new(1);
+
+#[derive(Debug)]
+pub struct Image {
+    pub key: u64,
+    pub width: u32,
+    pub height: u32,
+    pub rgba: Vec<u8>,
+}
+impl Drop for Image {
+    fn drop(&mut self) {
+        RETAINED.fetch_sub(self.rgba.len(), Ordering::Relaxed);
+    }
+}
+fn pixels(w: u32, h: u32) -> Result<usize> {
+    ensure!(
+        (1..=4096).contains(&w) && (1..=4096).contains(&h) && w * h <= MAX_PIXELS as u32,
+        "image dimensions"
+    );
+    Ok((w * h) as usize)
+}
+impl Image {
+    fn new(w: u32, h: u32, rgba: Vec<u8>) -> Result<Arc<Self>> {
+        ensure!(pixels(w, h)? * 4 == rgba.len(), "bad image");
+        let rgba = rgba.into_boxed_slice().into_vec();
+        ensure!(
+            RETAINED
+                .try_update(Ordering::Relaxed, Ordering::Relaxed, |n| (n + rgba.len()
+                    <= 128 * 1024 * 1024)
+                    .then_some(n + rgba.len()))
+                .is_ok(),
+            "image budget"
+        );
+        Ok(Arc::new(Self {
+            key: SEQUENCE.fetch_add(1, Ordering::Relaxed),
+            width: w,
+            height: h,
+            rgba,
+        }))
+    }
+}
+#[derive(Clone, Debug)]
+pub struct Placement {
+    pub image: Arc<Image>,
+    pub col: i32,
+    pub row: i32,
+    pub cols: i32,
+    pub rows: i32,
+    pub offset: [i32; 2],
+    pub source: [u16; 4],
+    pub z: i32,
+    id: u32,
+    placement: u32,
+    natural: bool,
+    sixel: Option<[u16; 2]>,
+    key: u64,
+    anchor: Anchor,
+    pub clip: Option<[i32; 4]>,
+}
+impl Placement {
+    pub fn natural_size(&self) -> bool {
+        self.natural
+    }
+    pub fn fixed(&self) -> bool {
+        matches!(self.anchor, Anchor::Fixed)
+    }
+    pub fn size(&self, cw: i32, ch: i32) -> (i32, i32) {
+        if let Some([w, h]) = self.sixel {
+            return (w as i32, h as i32);
+        }
+        if self.natural {
+            (self.source[2] as i32, self.source[3] as i32)
+        } else {
+            let (w, h) = (
+                self.cols * cw - self.offset[0],
+                self.rows * ch - self.offset[1],
+            );
+            let (sw, sh) = (self.source[2] as f64, self.source[3] as f64);
+            let scale = (w as f64 / sw).min(h as f64 / sh);
+            (
+                ((scale * sw).round() as i32).max(1),
+                ((scale * sh).round() as i32).max(1),
+            )
+        }
+    }
+}
+#[derive(Default, Debug)]
+pub struct Effect {
+    pub reply: Option<String>,
+    pub down: usize,
+    pub right: usize,
+}
+#[derive(Debug, Default)]
+pub struct Store {
+    pub placements: Vec<Placement>,
+    images: Vec<(u32, u32, Arc<Image>)>,
+    upload: Option<(Params, Upload)>,
+    next: u32,
+}
+#[derive(Debug, Default)]
+pub struct Graphics {
+    pub active: Store,
+    pub inactive: Store,
+    pub cell: (u16, u16),
+    pub disabled: bool,
+    pub background: u32,
+    pub background_override: Option<u32>,
+    sixel: sixel::Modes,
+}
+#[derive(Debug, Default)]
+struct Params {
+    sixel: Option<[u16; 2]>,
+    action: u8,
+    delete: u8,
+    id: u32,
+    number: u32,
+    placement: u32,
+    quiet: u32,
+    more: bool,
+    format: u32,
+    w: u32,
+    h: u32,
+    zip: bool,
+    stay: bool,
+    cols: u32,
+    rows: u32,
+    x: u32,
+    y: u32,
+    width: u32,
+    height: u32,
+    dx: u32,
+    dy: u32,
+    z: i32,
+    virtual_image: bool,
+    parent: u32,
+    parent_placement: u32,
+    horizontal: i32,
+    vertical: i32,
+    feature: Option<u8>,
+    unsupported: bool,
+}
+impl Params {
+    fn parse(header: &[u8]) -> Result<Self> {
+        let mut p = Self {
+            action: b't',
+            delete: b'a',
+            format: 32,
+            ..Default::default()
+        };
+        for kv in std::str::from_utf8(header)?
+            .split(',')
+            .filter(|v| !v.is_empty())
+        {
+            let (k, v) = kv.split_once('=').ok_or_else(|| anyhow::anyhow!("key"))?;
+            ensure!(!v.is_empty(), "empty value");
+            let n = || v.parse::<u32>();
+            match k {
+                "a" => p.action = v.as_bytes()[0],
+                "d" => p.delete = v.as_bytes()[0],
+                "t" => p.unsupported |= v != "d",
+                "s" => p.w = n()?,
+                "v" => p.h = n()?,
+                "i" => p.id = n()?,
+                "I" => p.number = n()?,
+                "p" => p.placement = n()?,
+                "m" => p.more = n()? != 0,
+                "f" => p.format = n()?,
+                "o" => {
+                    p.zip = v == "z";
+                    p.unsupported |= !p.zip
+                }
+                "C" => p.stay = n()? != 0,
+                "c" => p.cols = n()?,
+                "r" => p.rows = n()?,
+                "z" => p.z = v.parse()?,
+                "x" => p.x = n()?,
+                "y" => p.y = n()?,
+                "w" => p.width = n()?,
+                "h" => p.height = n()?,
+                "X" => p.dx = n()?,
+                "Y" => p.dy = n()?,
+                "q" => p.quiet = n()?,
+                "U" => p.virtual_image = n()? == 1,
+                "P" => p.parent = n()?,
+                "Q" => p.parent_placement = n()?,
+                "H" => p.horizontal = v.parse()?,
+                "V" => p.vertical = v.parse()?,
+                "e" => p.feature = Some(v.as_bytes()[0]),
+                "O" => p.unsupported |= n()? != 0,
+                _ => {}
+            }
+        }
+        Ok(p)
+    }
+    fn feature_reply(&self, feature: u8) -> Effect {
+        if self.action != b'q' || self.id == 0 || self.quiet > 0 {
+            return Effect::default();
+        }
+        let mut keys = format!("i={}", self.id);
+        if matches!(feature, b'T' | b'p' | b't' | b'd' | b'q') {
+            keys += &format!(",e={}", feature as char);
+            if matches!(feature, b'T' | b'p') {
+                if self.stay {
+                    keys += ",C=1"
+                }
+                if self.virtual_image {
+                    keys += ",U=1"
+                }
+                if self.parent != 0 {
+                    keys += &format!(",P={}", self.parent)
+                }
+                if self.parent_placement != 0 {
+                    keys += &format!(",Q={}", self.parent_placement)
+                }
+                if self.horizontal != 0 {
+                    keys += &format!(",H={}", self.horizontal)
+                }
+                if self.vertical != 0 {
+                    keys += &format!(",V={}", self.vertical)
+                }
+            }
+            if matches!(feature, b'T' | b't') {
+                if matches!(self.format, 24 | 100) {
+                    keys += &format!(",f={}", self.format)
+                }
+                if self.zip {
+                    keys += ",o=z"
+                }
+            }
+        }
+        Effect {
+            reply: Some(format!("\x1b_G{keys};OK\x1b\\")),
+            ..Effect::default()
+        }
+    }
+    fn reply(&self, status: &str) -> Effect {
+        let mut out = Effect::default();
+        if self.quiet >= 2
+            || self.quiet == 1 && status == "OK"
+            || self.id == 0 && self.number == 0
+            || self.action == b'd'
+        {
+            return out;
+        }
+        let mut keys = format!("i={}", self.id);
+        if self.number != 0 {
+            keys += &format!(",I={}", self.number)
+        }
+        if self.placement != 0 {
+            keys += &format!(",p={}", self.placement)
+        }
+        out.reply = Some(format!("\x1b_G{keys};{status}\x1b\\"));
+        out
+    }
+    fn decode(&self, mut data: Vec<u8>) -> Result<Arc<Image>> {
+        if self.zip {
+            let mut buf = Vec::new();
+            flate2::read::ZlibDecoder::new(&data[..])
+                .take((MAX_DATA + 1) as u64)
+                .read_to_end(&mut buf)?;
+            ensure!(buf.len() <= MAX_DATA, "oversize");
+            data = buf;
+        }
+        let (w, h, channels) = if self.format == 100 {
+            let mut decoder = png::Decoder::new(Cursor::new(data));
+            decoder.set_limits(png::Limits {
+                bytes: 32 * 1024 * 1024,
+            });
+            decoder.set_ignore_text_chunk(true);
+            decoder.set_ignore_iccp_chunk(true);
+            decoder.set_transformations(png::Transformations::normalize_to_color8());
+            let mut reader = decoder.read_info()?;
+            pixels(reader.info().width, reader.info().height)?;
+            let len = reader
+                .output_buffer_size()
+                .filter(|n| *n <= MAX_DATA)
+                .ok_or_else(|| anyhow::anyhow!("png size"))?;
+            data = vec![0; len];
+            let frame = reader.next_frame(&mut data)?;
+            data.truncate(frame.buffer_size());
+            (frame.width, frame.height, frame.color_type.samples())
+        } else {
+            ensure!(matches!(self.format, 24 | 32), "unsupported format");
+            (self.w, self.h, (self.format / 8) as usize)
+        };
+        let n = pixels(w, h)?;
+        ensure!(n * channels == data.len(), "pixel count");
+        let rgba = if channels == 4 {
+            data
+        } else {
+            let mut out = Vec::with_capacity(n * 4);
+            for p in data.chunks_exact(channels) {
+                out.extend_from_slice(&match *p {
+                    [g] => [g, g, g, 255],
+                    [g, a] => [g, g, g, a],
+                    [r, g, b] => [r, g, b, 255],
+                    _ => bail!("color"),
+                })
+            }
+            out
+        };
+        Image::new(w, h, rgba)
+    }
+}
+impl Store {
+    pub fn usage(&self) -> (usize, usize) {
+        let mut n = self.images.len();
+        let mut bytes = self
+            .images
+            .iter()
+            .map(|(_, _, image)| image.rgba.len())
+            .sum::<usize>();
+        for p in &self.placements {
+            if p.sixel.is_some() {
+                n += 1;
+                bytes += p.image.rgba.len()
+            }
+        }
+        (n, bytes)
+    }
+    fn prune(&mut self) {
+        if !self
+            .placements
+            .iter()
+            .any(|v| matches!(v.anchor, Anchor::Parent(..)))
+        {
+            return;
+        }
+        loop {
+            let orphan=self.placements.iter().position(|v|matches!(v.anchor,Anchor::Parent(k,..) if !self.placements.iter().any(|p|p.key==k)));
+            let Some(i) = orphan else { break };
+            let id = self.placements.remove(i).id;
+            if !self.placements.iter().any(|p| p.id == id) {
+                self.images.retain(|e| e.0 != id)
+            }
+        }
+    }
+    pub fn scroll(&mut self, top: i32, bottom: i32, delta: i32, history: i32) {
+        self.placements.retain_mut(|p| {
+            if p.fixed() && p.row < bottom && (p.row >= top || top == 0 && delta < 0) {
+                p.row = p.row.saturating_add(delta);
+                return p.row < bottom && p.row + p.rows > if top == 0 { -history } else { top };
+            }
+            true
+        });
+        self.prune();
+    }
+    pub fn erase(&mut self, top: i32, bottom: i32) {
+        self.placements
+            .retain(|p| !p.fixed() || p.row >= bottom || p.row + p.rows <= top);
+        self.prune();
+    }
+    fn free_id(&mut self) -> u32 {
+        loop {
+            self.next = self.next.wrapping_add(1).max(1);
+            if !self.images.iter().any(|e| e.0 == self.next) {
+                return self.next;
+            }
+        }
+    }
+    fn remove(&mut self, p: &Params, at: (i32, i32)) {
+        self.upload = None;
+        let id = if p.number != 0 {
+            self.images
+                .iter()
+                .rev()
+                .find(|e| e.1 == p.number)
+                .map_or(0, |e| e.0)
+        } else {
+            p.id
+        };
+        let kind = p.delete.to_ascii_lowercase();
+        let (x, y) = if kind == b'c' {
+            at
+        } else {
+            (p.x.saturating_sub(1) as i32, p.y.saturating_sub(1) as i32)
+        };
+        let mut removed = Vec::new();
+        self.placements.retain(|v| {
+            if v.sixel.is_some() {
+                return true;
+            }
+            if !v.fixed() && !matches!(kind, b'i' | b'n' | b'r') {
+                return true;
+            }
+            let col = x >= v.col && x < v.col + v.cols;
+            let row = y >= v.row && y < v.row + v.rows;
+            let delete = match kind {
+                b'a' => v.row + v.rows > 0,
+                b'i' | b'n' => v.id == id && (p.placement == 0 || v.placement == p.placement),
+                b'c' | b'p' => col && row,
+                b'q' => col && row && v.z == p.z,
+                b'x' => col,
+                b'y' => row,
+                b'z' => v.z == p.z,
+                b'r' => (p.x..=p.y).contains(&v.id),
+                _ => false,
+            };
+            if delete {
+                removed.push(v.id)
+            }
+            !delete
+        });
+        self.prune();
+        if p.delete.is_ascii_uppercase() {
+            self.images.retain(|e| {
+                let targeted = kind == b'a'
+                    || kind == b'r' && (p.x..=p.y).contains(&e.0)
+                    || removed.contains(&e.0)
+                    || matches!(kind, b'i' | b'n') && e.0 == id;
+                !targeted || self.placements.iter().any(|v| v.id == e.0)
+            })
+        }
+    }
+    fn place(
+        &mut self,
+        p: &Params,
+        image: Arc<Image>,
+        at: (i32, i32),
+        cell: (u16, u16),
+    ) -> Result<Effect> {
+        let (cw, ch) = (cell.0.max(1) as u32, cell.1.max(1) as u32);
+        ensure!(
+            p.x < image.width && p.y < image.height && p.dx < cw && p.dy < ch,
+            "crop"
+        );
+        let w = if p.width == 0 {
+            image.width - p.x
+        } else {
+            p.width.min(image.width - p.x)
+        };
+        let h = if p.height == 0 {
+            image.height - p.y
+        } else {
+            p.height.min(image.height - p.y)
+        };
+        let natural = p.cols == 0 && p.rows == 0;
+        ensure!(p.cols <= 4096 && p.rows <= 4096, "cells");
+        let [dw, dh] = p.sixel.map(|v| v.map(u32::from)).unwrap_or([w, h]);
+        let (cols, rows) = match (p.cols, p.rows) {
+            (0, 0) => ((dw + p.dx).div_ceil(cw), (dh + p.dy).div_ceil(ch)),
+            (0, r) => (
+                ((w as u64 * r as u64 * ch as u64).div_ceil(h as u64 * cw as u64)).min(4097) as u32,
+                r,
+            ),
+            (c, 0) => (
+                c,
+                ((h as u64 * c as u64 * cw as u64).div_ceil(w as u64 * ch as u64)).min(4097) as u32,
+            ),
+            pair => pair,
+        };
+        ensure!(cols <= 4096 && rows <= 4096, "too large");
+        let key = self
+            .placements
+            .iter()
+            .find(|v| p.placement != 0 && v.id == p.id && v.placement == p.placement)
+            .map_or_else(|| SEQUENCE.fetch_add(1, Ordering::Relaxed), |v| v.key);
+        let anchor = if p.parent != 0 {
+            if p.virtual_image
+                || p.horizontal.unsigned_abs() > 4096
+                || p.vertical.unsigned_abs() > 4096
+            {
+                return Ok(p.reply("EINVAL:invalid relative placement"));
+            }
+            let Some(parent) = self.placements.iter().rev().find(|v| {
+                v.id == p.parent && (p.parent_placement == 0 || p.parent_placement == v.placement)
+            }) else {
+                return Ok(p.reply("ENOPARENT:missing parent"));
+            };
+            let mut cursor = parent;
+            loop {
+                if cursor.key == key {
+                    return Ok(p.reply("ECYCLE:placement cycle"));
+                }
+                let Anchor::Parent(k, ..) = cursor.anchor else {
+                    break;
+                };
+                let Some(next) = self.placements.iter().find(|v| v.key == k) else {
+                    return Ok(p.reply("ENOPARENT:missing ancestor"));
+                };
+                cursor = next;
+            }
+            Anchor::Parent(parent.key, p.horizontal, p.vertical)
+        } else if p.virtual_image {
+            Anchor::Virtual
+        } else {
+            Anchor::Fixed
+        };
+        if p.placement != 0 {
+            self.placements
+                .retain(|v| v.id != p.id || v.placement != p.placement)
+        }
+        if self.placements.len() >= 256 {
+            let victim = self.placements.iter().position(|v| {
+                !matches!(anchor,Anchor::Parent(k,..) if k==v.key)
+                    && !self
+                        .placements
+                        .iter()
+                        .any(|child| matches!(child.anchor,Anchor::Parent(k,..) if k==v.key))
+            });
+            let Some(i) = victim else {
+                return Ok(p.reply("ETOODEEP:placement limit"));
+            };
+            self.placements.remove(i);
+        }
+        let index = self
+            .placements
+            .partition_point(|v| (v.z, v.id) <= (p.z, p.id));
+        self.placements.insert(
+            index,
+            Placement {
+                image,
+                col: at.0,
+                row: at.1,
+                cols: cols as _,
+                rows: rows as _,
+                offset: [p.dx as _, p.dy as _],
+                source: [p.x as _, p.y as _, w as _, h as _],
+                z: p.z,
+                id: p.id,
+                placement: p.placement,
+                natural,
+                sixel: p.sixel,
+                key,
+                anchor,
+                clip: None,
+            },
+        );
+        let mut effect = p.reply("OK");
+        if !p.stay && matches!(anchor, Anchor::Fixed) {
+            effect.down = (rows - 1) as usize;
+            effect.right = cols as usize
+        }
+        Ok(effect)
+    }
+    fn store(&mut self, p: &Params, image: Arc<Image>) {
+        self.images.retain(|v| v.0 != p.id);
+        self.placements.retain(|v| v.id != p.id);
+        self.make_room(image.rgba.len());
+        self.images.push((p.id, p.number, image))
+    }
+    fn make_room(&mut self, incoming: usize) {
+        let (mut count, mut bytes) = self.usage();
+        while count >= 128 || bytes + incoming > 32 * 1024 * 1024 {
+            let unplaced = self
+                .images
+                .iter()
+                .position(|e| !self.placements.iter().any(|v| v.id == e.0));
+            if unplaced.is_none()
+                && let Some(i) = self.placements.iter().position(|v| v.sixel.is_some())
+            {
+                bytes -= self.placements.remove(i).image.rgba.len()
+            } else {
+                let (id, _, old) = self.images.remove(unplaced.unwrap_or(0));
+                bytes -= old.rgba.len();
+                self.placements.retain(|v| v.id != id);
+            }
+            count -= 1;
+        }
+        self.prune()
+    }
+}
+
+impl Graphics {
+    pub fn attribute(&self, item: u16, action: u16, cols: usize, lines: usize) -> String {
+        let prefix = format!("\x1b[?{item};");
+        match (item, action) {
+            _ if self.disabled => format!("{prefix}3S"),
+            (1, 1 | 4) => format!("{prefix}0;1024S"),
+            (2, 1 | 4) => {
+                let (cw, ch) = self.cell;
+                let width = cols.saturating_mul(usize::from(cw)).clamp(1, 4096);
+                let height = lines
+                    .saturating_mul(usize::from(ch))
+                    .clamp(1, 4096.min(MAX_PIXELS / width));
+                format!("{prefix}0;{width};{height}S")
+            }
+            (1 | 2, 2 | 3) => format!("{prefix}3S"),
+            (1 | 2, _) => format!("{prefix}2S"),
+            _ => format!("{prefix}1S"),
+        }
+    }
+    pub fn sixel_mode(&self, code: u16) -> Option<bool> {
+        if self.disabled {
+            return None;
+        }
+        match code {
+            80 => Some(self.sixel.display),
+            1070 => Some(!self.sixel.shared),
+            8452 => Some(self.sixel.right),
+            _ => None,
+        }
+    }
+    pub fn set_sixel_mode(&mut self, code: u16, on: bool) -> bool {
+        if self.disabled {
+            return false;
+        }
+        match code {
+            80 => self.sixel.display = on,
+            1070 => self.sixel.private(on),
+            8452 => self.sixel.right = on,
+            _ => return false,
+        }
+        true
+    }
+    pub fn configure(&mut self, cw: u16, ch: u16, enabled: bool) {
+        self.cell = (cw, ch);
+        self.disabled = !enabled;
+        if !enabled {
+            self.reset()
+        }
+    }
+    pub fn reset(&mut self) {
+        self.sixel = Default::default();
+        self.background_override = None;
+        self.active = Store::default();
+        self.inactive = Store::default()
+    }
+    pub fn swap(&mut self, entering: bool) {
+        std::mem::swap(&mut self.active, &mut self.inactive);
+        if entering {
+            self.active = Store::default()
+        } else {
+            self.inactive = Store::default()
+        }
+    }
+    pub fn process(&mut self, kind: u8, raw: &[u8], at: (i32, i32)) -> Effect {
+        if self.disabled {
+            return Effect::default();
+        }
+        let cell = if self.cell == (0, 0) {
+            (8, 16)
+        } else {
+            self.cell
+        };
+        let s = &mut self.active;
+        if kind != 0 {
+            let bg = self.background_override.unwrap_or(self.background);
+            let Ok((image, display)) = self.sixel.decode(raw, kind, bg) else {
+                return Effect::default();
+            };
+            // Sixel has no reusable image ID. Its last placement owns its lifetime.
+            let p = Params {
+                sixel: Some(display),
+                quiet: 2,
+                stay: self.sixel.display,
+                ..Default::default()
+            };
+            let at = if self.sixel.display { (0, 0) } else { at };
+            s.make_room(image.rgba.len());
+            let mut effect = s.place(&p, image, at, cell).unwrap_or_default();
+            if !self.sixel.right {
+                effect.right = 0
+            }
+            return effect;
+        }
+        let Some(raw) = raw.strip_prefix(b"G") else {
+            return Effect::default();
+        };
+        let mut parts = raw.splitn(2, |&c| c == b';');
+        let Ok(mut p) = Params::parse(parts.next().unwrap_or_default()) else {
+            s.upload = None;
+            return Effect::default();
+        };
+        if let Some(feature) = p.feature {
+            return p.feature_reply(feature);
+        }
+        let payload = parts.next().unwrap_or_default();
+        if p.action == b'd' {
+            s.remove(&p, at);
+            return Effect::default();
+        }
+        let mut bytes = Upload::default();
+        if let Some((mut header, body)) = s.upload.take() {
+            header.more = p.more;
+            header.unsupported |= p.unsupported;
+            p = header;
+            bytes = body;
+        }
+        if p.unsupported || !matches!(p.action, b'q' | b'p' | b'T' | b't') {
+            return p.reply("ENOTSUP:unsupported graphics option");
+        }
+        if p.action == b'p' {
+            let Some((id, _, image)) = s.images.iter().rev().find(|e| {
+                if p.number != 0 {
+                    e.1 == p.number
+                } else {
+                    e.0 == p.id
+                }
+            }) else {
+                return p.reply("ENOENT:image not found");
+            };
+            p.id = *id;
+            return s
+                .place(&p, image.clone(), at, cell)
+                .unwrap_or_else(|_| p.reply("EINVAL:invalid placement"));
+        }
+        if !bytes.append(payload) {
+            return p.reply("EINVAL:invalid data");
+        }
+        if p.more {
+            s.upload = Some((p, bytes));
+            return Effect::default();
+        }
+        let Ok(image) = p.decode(std::mem::take(&mut bytes.data)) else {
+            return p.reply("EINVAL:invalid or oversized image");
+        };
+        if p.action == b'q' {
+            return p.reply("OK");
+        }
+        if p.id == 0 {
+            if p.number == 0 {
+                p.quiet = 2
+            }
+            p.id = s.free_id()
+        }
+        s.store(&p, image.clone());
+        if p.action == b'T' {
+            s.place(&p, image, at, cell)
+                .unwrap_or_else(|_| p.reply("EINVAL:invalid placement"))
+        } else {
+            p.reply("OK")
+        }
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn sixel_and_kitty_have_independent_lifetimes() {
+        let mut g = Graphics::default();
+        g.process(1, b"~", (0, 0));
+        g.process(0, b"Ga=T,i=1,f=24,s=1,v=1;/wAA", (6, 0));
+        assert_eq!(g.active.usage(), (2, 28));
+        g.process(0, b"Ga=d,d=A", (0, 0));
+        assert_eq!(g.active.usage(), (1, 24));
+        g.active.erase(0, 1);
+        assert_eq!(g.active.usage(), (0, 0));
+        for _ in 0..200 {
+            g.process(2, b"~", (0, 0));
+        }
+        assert_eq!(g.active.usage(), (128, 128 * 24));
+        g.active.scroll(0, 10, -2, 0);
+        assert_eq!(g.active.usage(), (0, 0));
+    }
+    #[test]
+    fn chunks_crop_and_delete() {
+        let mut g = Graphics::default();
+        let at = (4, 3);
+        g.process(0, b"Ga=T,i=4,s=2,v=1,f=24,m=1,c=2,r=2,p=7;/wAA", at);
+        assert!(g.active.placements.is_empty());
+        let e = g.process(0, b"Gm=0;AP8A", at);
+        assert_eq!(e.reply.unwrap(), "\x1b_Gi=4,p=7;OK\x1b\\");
+        assert_eq!((e.right, e.down), (2, 1));
+        assert_eq!(
+            g.active.placements[0].image.rgba,
+            [255, 0, 0, 255, 0, 255, 0, 255]
+        );
+        g.process(0, b"Ga=p,i=4,p=7,x=1,w=1,C=1", at);
+        assert_eq!(g.active.placements.len(), 1);
+        assert_eq!(g.active.placements[0].source, [1, 0, 1, 1]);
+        g.process(0, b"Ga=d,d=I,i=4", at);
+        assert!(g.active.images.is_empty() && g.active.placements.is_empty())
+    }
+    #[test]
+    fn repeated_uploads_evict_old_images() {
+        let mut g = Graphics::default();
+        for i in 1..=600 {
+            let seq = format!("Ga=T,f=24,s=1,v=1,i={i},q=2;AQID");
+            g.process(0, seq.as_bytes(), (0, 0));
+        }
+        assert_eq!(g.active.images.len(), 128);
+        assert_eq!(g.active.placements.len(), 128);
+        g.process(0, b"Ga=t,m=1,i=9;AAAA", (0, 0));
+        assert!(g.active.upload.is_some());
+        g.process(0, b"Ga=d,d=A", (0, 0));
+        assert!(g.active.upload.is_none() && g.active.images.is_empty());
+    }
+    #[test]
+    fn invalid_data_and_query() {
+        let mut g = Graphics::default();
+        for raw in [
+            b"Ga=q,t=f,i=1;YWJj".as_slice(),
+            b"Ga=T,i=1,s=4294967295,v=1;AAAA",
+            b"Ga=T,f=100,i=1;AAAA",
+        ] {
+            assert!(g.process(0, raw, (0, 0)).reply.unwrap().contains(";E"));
+        }
+        assert!(
+            g.process(0, b"Ga=q,i=9,s=1,v=1,f=24;AAAA", (0, 0))
+                .reply
+                .unwrap()
+                .contains(";OK")
+        );
+        assert!(g.active.images.is_empty())
+    }
+    #[test]
+    fn png_and_compressed_rgb() {
+        use std::io::Write;
+        let mut g = Graphics::default();
+        let mut png = Vec::new();
+        let mut enc = png::Encoder::new(&mut png, 1, 1);
+        enc.set_color(png::ColorType::Rgb);
+        enc.write_header()
+            .unwrap()
+            .write_image_data(&[40, 50, 60])
+            .unwrap();
+        let mut z = flate2::write::ZlibEncoder::new(Vec::new(), Default::default());
+        z.write_all(&[40, 50, 60]).unwrap();
+        for (header, bytes) in [("f=100", png), ("f=24,s=1,v=1,o=z", z.finish().unwrap())] {
+            let seq = format!("Ga=T,i=4,{header};{}", STANDARD.encode(bytes));
+            assert!(
+                g.process(0, seq.as_bytes(), (0, 0))
+                    .reply
+                    .unwrap()
+                    .contains(";OK")
+            );
+            assert_eq!(g.active.placements[0].image.rgba, [40, 50, 60, 255]);
+        }
+    }
+}

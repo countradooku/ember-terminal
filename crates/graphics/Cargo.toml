@@ -1,0 +1,10 @@
+[package]
+name = "ember-graphics"
+version.workspace = true
+edition.workspace = true
+license = "MIT"
+[dependencies]
+anyhow.workspace = true
+base64 = "0.22"
+png = "0.18"
+flate2 = "1"
