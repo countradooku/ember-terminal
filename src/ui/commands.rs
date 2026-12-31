@@ -17,14 +17,18 @@ impl Ui {
                 .write(true)
                 .mode(0o600)
                 .open(path)?;
-            f.write_all(b"# Ember settings. Press Ctrl Shift L in Ember to reload.\n")?;
+            f.write_all(if cfg!(target_os = "macos") {
+                b"# Ember settings. Press Command Shift comma in Ember to reload.\n".as_slice()
+            } else {
+                b"# Ember settings. Press Ctrl Shift L in Ember to reload.\n"
+            })?;
             f.sync_all()?;
         }
         ensure!(path.is_file(), "Expected a regular file");
         Ok(path.canonicalize()?)
     }
     pub(super) fn open_config(&mut self) -> Result<()> {
-        let mut cmd = std::process::Command::new("xdg-open");
+        let mut cmd = platform::opener(true);
         cmd.arg(self.config_file()?);
         self.launch(cmd);
         Ok(())
@@ -47,6 +51,7 @@ impl Ui {
         self.shortcuts = Default::default();
         self.s = s;
         self.toggle_opacity = false;
+        platform::settings(&self.window, &self.s);
         self.window
             .set_blur(self.s.background_blur && self.s.background_opacity < 100);
         self.r

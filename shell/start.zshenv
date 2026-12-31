@@ -11,6 +11,7 @@ if [[ -r ${ZDOTDIR-$HOME}/.zshenv ]]; then
 fi
 if [[ -o interactive && -o rcs ]]; then
   typeset -g _ember_original=${ZDOTDIR-} _ember_had_dir=${+ZDOTDIR}
+  typeset -g _ember_hooks=$_ember_wrapper
   export ZDOTDIR=$_ember_wrapper
 fi
 unset _ember_wrapper

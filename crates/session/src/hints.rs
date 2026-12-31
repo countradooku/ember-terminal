@@ -47,7 +47,10 @@ pub(super) fn directory(uri: &str) -> Option<PathBuf> {
         static NAME: std::sync::OnceLock<String> = std::sync::OnceLock::new();
         if !NAME
             .get_or_init(|| {
-                std::fs::read_to_string("/proc/sys/kernel/hostname").unwrap_or_default()
+                rustix::system::uname()
+                    .nodename()
+                    .to_string_lossy()
+                    .into_owned()
             })
             .trim()
             .eq_ignore_ascii_case(host)

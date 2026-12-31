@@ -1,17 +1,13 @@
 //! Window ownership lives on the event-loop thread. A queued Notice refers to a
 //! pane, never to its original window, so migration needs no worker rendezvous.
 use super::*;
-use crate::gpu::Vulkan;
+use crate::gpu::Gpu;
 use ember_restore::{Desktop, MAX_WINDOWS, claim, path};
 use std::sync::atomic::{AtomicU64, Ordering};
 use winit::{
     application::ApplicationHandler,
     dpi::LogicalSize,
     event_loop::{ActiveEventLoop, ControlFlow},
-    platform::{
-        wayland::{ActiveEventLoopExtWayland, WindowAttributesExtWayland},
-        x11::WindowAttributesExtX11,
-    },
     window::{UserAttentionType, WindowId},
 };
 mod desktop;
@@ -49,7 +45,7 @@ pub(crate) struct App {
     class: String,
     proxy: EventLoopProxy<AppEvent>,
     windows: Vec<Ui>,
-    gpu: Option<Vulkan>,
+    gpu: Option<Gpu>,
     portal: Option<(u64, ember_desktop::Watch)>,
     global: Option<desktop::Registration>,
     scheme: Option<bool>,
@@ -84,6 +80,26 @@ impl App {
             error: None,
         }
     }
+    #[cfg(target_os = "macos")]
+    pub(super) fn front(&self) -> Option<usize> {
+        self.windows
+            .iter()
+            .position(|ui| Some(ui.window.id()) == self.active)
+            .or_else(|| self.windows.len().checked_sub(1))
+    }
+    #[cfg(target_os = "macos")]
+    pub(super) fn window(&mut self, index: usize) -> &mut Ui {
+        &mut self.windows[index]
+    }
+    #[cfg(target_os = "macos")]
+    pub(super) fn sessions(&self) -> usize {
+        let tabs = self.windows.iter().flat_map(|ui| &ui.tabs);
+        tabs.map(|t| t.panes.len()).sum()
+    }
+    #[cfg(target_os = "macos")]
+    pub(super) fn confirm_quit(&self) -> bool {
+        self.settings.confirm_close
+    }
     pub(crate) fn result(self) -> Result<()> {
         self.error.map_or(Ok(()), Err)
     }
@@ -114,9 +130,7 @@ impl App {
             .with_visible(false)
             .with_inner_size(LogicalSize::new(1080., 710.))
             .with_min_inner_size(LogicalSize::new(250., 140.));
-        attrs =
-            WindowAttributesExtWayland::with_name(attrs, self.class.clone(), self.class.clone());
-        attrs = WindowAttributesExtX11::with_name(attrs, self.class.clone(), self.class.clone());
+        attrs = platform::attributes(attrs, &self.class, &self.settings);
         if let Some(size) = size {
             attrs = attrs.with_inner_size(size)
         }
@@ -132,7 +146,7 @@ impl App {
                 let s = m.size();
                 state.visible_on(p.x, p.y, s.width, s.height)
             });
-            if !el.is_wayland()
+            if !platform::wayland(el)
                 && target.is_some()
                 && let Some([x, y]) = state.position
             {
@@ -151,9 +165,10 @@ impl App {
             normal = Some(size);
             attrs = attrs
                 .with_inner_size(LogicalSize::new(size[0], size[1]))
-                .with_maximized(el.is_wayland() && state.maximized)
+                .with_maximized(platform::wayland(el) && state.maximized)
                 .with_fullscreen(
-                    (el.is_wayland() && state.fullscreen).then_some(Fullscreen::Borderless(None)),
+                    (platform::wayland(el) && state.fullscreen)
+                        .then_some(Fullscreen::Borderless(None)),
                 );
         }
         if panel {
@@ -161,13 +176,14 @@ impl App {
         }
         let w = Arc::new(el.create_window(attrs).map_err(|e| {
             if panel {
-                anyhow::anyhow!(
-                    "Quick terminal window failed (Wayland requires layer-shell v4): {e}"
-                )
+                #[cfg(not(target_os = "macos"))]
+                let e = format!("{e} (Wayland requires layer-shell v4)");
+                anyhow::anyhow!("Quick terminal window failed: {e}")
             } else {
                 e.into()
             }
         })?);
+        platform::titlebar(&w);
         let r = pollster::block_on(Renderer::new(
             w.clone(),
             self.settings.font.clone(),
@@ -187,7 +203,7 @@ impl App {
         if let Some(size) = normal {
             ui.normal_size = size;
             ui.restore_position = position;
-            if !el.is_wayland() {
+            if !platform::wayland(el) {
                 ui.normal_position = saved.and_then(|w| w.position);
                 ui.mode_on_map = saved.map(|s| (s.maximized, s.fullscreen));
             }
@@ -224,6 +240,12 @@ impl App {
         }
     }
     fn start(&mut self, el: &ActiveEventLoop, args: Args) -> Result<()> {
+        #[cfg(target_os = "macos")]
+        {
+            use winit::platform::macos::ActiveEventLoopExtMacOS;
+            el.set_allows_automatic_window_tabbing(false);
+            macos::install_menu(self.proxy.clone());
+        }
         let proxy = self.proxy.clone();
         ember_desktop::notify::on_click(move |pane, token| {
             let _ = proxy.send_event(AppEvent::Notification(pane, token));
@@ -440,6 +462,13 @@ impl ApplicationHandler<AppEvent> for App {
                 return;
             }
             AppEvent::Terminal(event) => event,
+            #[cfg(target_os = "macos")]
+            AppEvent::Menu(index) => {
+                if let Some(window) = self.menu_choice(index) {
+                    self.finish(el, window)
+                }
+                return;
+            }
             AppEvent::Global(generation, id, token) => {
                 self.global_action(el, generation, &id, token);
                 return;
@@ -450,7 +479,11 @@ impl ApplicationHandler<AppEvent> for App {
             }
             AppEvent::LaunchFailed(id) => {
                 if let Some(ui) = self.windows.iter_mut().find(|ui| ui.window.id() == id) {
-                    ui.alert("Quick terminal failed · check layer-shell v4 and XDG_RUNTIME_DIR")
+                    ui.alert(if cfg!(target_os = "macos") {
+                        "Quick terminal failed to start"
+                    } else {
+                        "Quick terminal failed · check layer-shell v4 and XDG_RUNTIME_DIR"
+                    })
                 }
                 return;
             }
@@ -544,6 +577,13 @@ impl ApplicationHandler<AppEvent> for App {
         } else {
             self.finish(el, index)
         }
+    }
+    // Quitting from the Dock, or logging out, ends the process right after
+    // this. Save the layout and let every pane clean up.
+    fn exiting(&mut self, _: &ActiveEventLoop) {
+        self.checkpoint();
+        self.windows.clear();
+        self.quick.parked = None;
     }
     fn about_to_wait(&mut self, el: &ActiveEventLoop) {
         if self

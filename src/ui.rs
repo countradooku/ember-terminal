@@ -7,7 +7,10 @@ use clipboard::AfterExport;
 use ember_config::CopyFormat;
 mod icons;
 mod inspect;
+#[cfg(target_os = "macos")]
+mod macos;
 mod overview;
+mod platform;
 mod progress;
 mod shortcuts;
 pub(crate) mod windows;
@@ -21,7 +24,7 @@ use alacritty_terminal::{
     term::{ClipboardType, TermMode as Mode, search::RegexSearch},
 };
 use anyhow::{Result, ensure};
-use arboard::{Clipboard, GetExtLinux, LinuxClipboardKind as Kind, SetExtLinux};
+use arboard::Clipboard;
 use ember_gpu::Renderer;
 use ember_input as input;
 use ember_layout::{Rect, Split};
@@ -29,6 +32,7 @@ use ember_paint::*;
 use ember_session::*;
 use ember_settings::{Editor, Outcome};
 use ember_theme::Theme;
+use platform::Kind;
 use std::{
     path::PathBuf,
     sync::Arc,
@@ -311,6 +315,8 @@ pub struct Ui {
     inspector: inspect::Inspector,
     shortcuts: shortcuts::State,
     mods: Mods,
+    #[cfg(target_os = "macos")]
+    option_alt: bool,
     clipboard: Option<Clipboard>,
     mouse_reports: bool,
     toggle_opacity: bool,
@@ -405,6 +411,8 @@ impl Ui {
             request: None,
             dirty: false,
             mods: Mods::empty(),
+            #[cfg(target_os = "macos")]
+            option_alt: false,
             clipboard: None,
             focused: window_focused,
             overlay: Overlay::None,
@@ -576,7 +584,7 @@ impl Ui {
             if p.ended.is_some() {
                 continue;
             }
-            let name = icons::program(p.pid);
+            let name = foreground(p.pid);
             if name != p.program {
                 p.program = name;
                 changed = true
@@ -679,20 +687,14 @@ impl Ui {
         if s.is_empty() {
             return false;
         }
-        if self
-            .clipboard()
-            .is_none_or(|c| c.set().clipboard(kind).text(s).is_err())
-        {
+        if self.clipboard().is_none_or(|c| !platform::copy(c, kind, s)) {
             self.alert("Clipboard unavailable");
             return false;
         }
         true
     }
     fn paste(&mut self, kind: Kind) {
-        if let Some(s) = self
-            .clipboard()
-            .and_then(|c| c.get().clipboard(kind).text().ok())
-        {
+        if let Some(s) = self.clipboard().and_then(|c| platform::paste(c, kind)) {
             if self.overlay != Overlay::None {
                 self.edit(&s);
                 return;
@@ -930,7 +932,7 @@ impl Ui {
                 self.inspector.trace = None;
                 self.active().focus(false);
                 self.editor = Some(Editor::new(&self.s, self.r.size, self.r.families()));
-                self.r.configure("Hack", 14., 1.4, 8);
+                self.r.configure(ember_config::DEFAULT_FONT, 14., 1.4, 8);
                 self.held.clear();
                 self.drag = Drag::None;
                 self.window.set_ime_allowed(false);
@@ -941,7 +943,11 @@ impl Ui {
                 self.menu_name = "Command";
                 self.menu = COMMANDS
                     .iter()
-                    .map(|&(a, n, k)| (a, n.to_owned(), k))
+                    .map(|&(a, n, k)| {
+                        #[cfg(target_os = "macos")]
+                        let k = macos::label(a, k);
+                        (a, n.to_owned(), k)
+                    })
                     .collect();
                 self.overlay = Overlay::Commands;
             }
@@ -1053,7 +1059,10 @@ impl Ui {
                 self.layout()
             }
             Maximize => self.window.set_maximized(!self.window.is_maximized()),
-            Decorations => self.window.set_decorations(!self.window.is_decorated()),
+            Decorations => {
+                self.window.set_decorations(!self.window.is_decorated());
+                platform::titlebar(&self.window);
+            }
             ResetSize => {
                 self.window.set_fullscreen(None);
                 self.window.set_maximized(false);
@@ -1312,6 +1321,8 @@ impl Ui {
                         | Overlay::ConfirmPaste
                 ) => {}
                 _ if self.field_key(&key) => {}
+                #[cfg(target_os = "macos")]
+                _ if self.overlay_command(&e) => {}
                 Key::Named(N::ArrowUp) => self.choice = self.choice.saturating_sub(1),
                 Key::Named(N::ArrowDown) => {
                     self.choice = (self.choice + 1)
@@ -1338,6 +1349,12 @@ impl Ui {
             return;
         }
         if binding.is_none() {
+            #[cfg(target_os = "macos")]
+            if self.command_key(&e) {
+                return;
+            }
+            #[cfg(target_os = "macos")]
+            let alt = alt && self.digit_mods(&e);
             if alt
                 && !ctrl
                 && let Ok(i @ 1..=9) = c.parse::<usize>()
@@ -1453,7 +1470,11 @@ impl Ui {
         let mode = self.active().mode();
         let physical = e.physical_key;
         let modifier = matches!(key, Key::Named(N::Control | N::Alt | N::Super | N::Shift));
-        let b = input::keyboard::encode(e, self.mods, mode);
+        #[cfg(target_os = "macos")]
+        let mods = self.typed_mods(&e);
+        #[cfg(not(target_os = "macos"))]
+        let mods = self.mods;
+        let b = input::keyboard::encode(e, mods, mode);
         if b.is_empty() {
             return;
         }
@@ -1589,7 +1610,7 @@ impl Ui {
             }
             drag => {
                 self.window
-                    .set_cursor(if self.on_tabs(pos) || self.mods.control_key() {
+                    .set_cursor(if self.on_tabs(pos) || platform::primary(self.mods) {
                         CursorIcon::Pointer
                     } else {
                         CursorIcon::Text
@@ -1777,10 +1798,10 @@ impl Ui {
             Line(row as i32 - p.term.lock().grid().display_offset() as i32),
             Column(col),
         );
-        if self.mods.control_key()
+        if platform::primary(self.mods)
             && let Some(url) = self.link(pt)
         {
-            let mut cmd = std::process::Command::new("xdg-open");
+            let mut cmd = platform::opener(false);
             cmd.arg(url);
             self.launch(cmd);
             return;
@@ -1797,7 +1818,7 @@ impl Ui {
             _ => 1,
         };
         self.last_click = Some((now, self.pointer, count));
-        if count == 3 && self.mods.control_key() {
+        if count == 3 && platform::primary(self.mods) {
             self.select_output(Some(pt.line));
             self.window.request_redraw();
             return;
@@ -1868,7 +1889,7 @@ impl Ui {
         if lines == 0 {
             return;
         }
-        if self.mods.control_key() {
+        if platform::primary(self.mods) {
             self.action(if lines > 0 { Larger } else { Smaller });
             return;
         }
@@ -1916,15 +1937,11 @@ impl Ui {
                 ..
             } if event.state.is_pressed()
                 && editor.background_page()
-                && self.mods.control_key()
+                && platform::primary(self.mods)
                 && matches!(event.logical_key.as_ref(),Key::Character(c) if c.eq_ignore_ascii_case("v")) =>
             {
-                if self.clipboard.is_none() {
-                    self.clipboard = Clipboard::new().ok()
-                }
-                let text = self.clipboard.as_mut().and_then(|c| c.get_text().ok());
-                editor.image_path(text.as_deref().unwrap_or_default());
-                Outcome::Edit
+                self.paste_image_path();
+                return Ok(true);
             }
             W::KeyboardInput {
                 event,
@@ -1965,6 +1982,13 @@ impl Ui {
             _ => return Ok(false),
         };
         self.setting_outcome(outcome)
+    }
+    fn paste_image_path(&mut self) {
+        let text = self.clipboard().and_then(|c| c.get_text().ok());
+        if let Some(editor) = self.editor.as_mut().filter(|e| e.background_page()) {
+            editor.image_path(text.as_deref().unwrap_or_default());
+            self.window.request_redraw()
+        }
     }
     fn setting_outcome(&mut self, outcome: Outcome) -> Result<bool> {
         let Some(editor) = &mut self.editor else {
@@ -2038,6 +2062,7 @@ impl Ui {
             (_, true) => 100,
             (n, false) => n,
         };
+        platform::settings(&self.window, &self.s);
         self.window
             .set_blur(self.s.background_blur && opacity < 100);
         self.r.appearance(&self.s.font_features, opacity)
@@ -2096,7 +2121,13 @@ impl Ui {
                 is_synthetic: false,
                 ..
             } => self.key(event),
-            W::ModifiersChanged(m) => self.mods = m.state(),
+            W::ModifiersChanged(m) => {
+                #[cfg(target_os = "macos")]
+                {
+                    self.option_alt = macos::option_is_alt(&self.s, &m);
+                }
+                self.mods = m.state()
+            }
             W::Ime(Ime::Commit(s)) => {
                 self.preedit.clear();
                 if self.overlay != Overlay::None {
@@ -2493,7 +2524,7 @@ impl Ui {
                         r.rect(left, y, pw, bar, EDGE);
                         r.rect(left, y, 3, bar, accent)
                     }
-                    let right = left + pw - (shortcut.len() as i32 + 1) * cw;
+                    let right = left + pw - (shortcut.chars().count() as i32 + 1) * cw;
                     r.text(left + cw, y + pad, name, TEXT, right - cw, active);
                     r.text(
                         right,

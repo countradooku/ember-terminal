@@ -1,14 +1,15 @@
 <p align="center">
-  <img src="docs/images/ember.svg" width="100%" alt="Ember — a Linux terminal built with Rust and Vulkan">
+  <img src="docs/images/ember.svg" width="100%" alt="Ember — a terminal built with Rust and Vulkan">
 </p>
 
-<p align="center"><strong>A GPU-accelerated terminal for Wayland and X11.</strong><br>
+<p align="center"><strong>A GPU-accelerated terminal for Linux and macOS.</strong><br>
 Split your workspace, preview images in the shell, and reopen your layout tomorrow.</p>
 
 <p align="center">
   <a href="#quick-start">Quick start</a> ·
   <a href="#gallery">Gallery</a> ·
   <a href="GUIDE.md">User guide</a> ·
+  <a href="MACOS.md">macOS</a> ·
   <a href="config.example.toml">Configuration</a> ·
   <a href="BENCHMARKS.md">Benchmarks</a> ·
   <a href="COMPATIBILITY.md">Compatibility</a>
@@ -30,7 +31,9 @@ Split your workspace, preview images in the shell, and reopen your layout tomorr
 
 ## Quick start
 
-Build on Linux with a recent stable Rust toolchain, Cargo, a C compiler and a linker. To open a window you’ll need a Vulkan driver and loader, Wayland or X11, libxkbcommon and a monospace font. Ember prefers Hack.
+**On a Mac**, run `make install` to build Ember.app with Metal rendering and copy it to /Applications. See [Ember on macOS](MACOS.md) for shortcuts and differences.
+
+**On Linux**, build with a recent stable Rust toolchain, Cargo, a C compiler and a linker. To open a window you’ll need a Vulkan driver and loader, Wayland or X11, libxkbcommon and a monospace font. Ember prefers Hack.
 
 ```sh
 git clone https://github.com/countradooku/ember-terminal.git
@@ -101,7 +104,7 @@ This sample build transcript shows how a shell and a program set colors and mark
 
 ### See images in your shell
 
-Kitty graphics lets a program send a picture once and display it again by ID. Sixel draws an image in strips six pixels high. Ember renders both through Vulkan. Try these from the repo in a fresh pane at least 84 columns wide and 24 rows tall. Each demo clears the visible screen.
+Kitty graphics lets a program send a picture once and display it again by ID. Sixel draws an image in strips six pixels high. Ember renders both through Vulkan or Metal. Try these from the repo in a fresh pane at least 84 columns wide and 24 rows tall. Each demo clears the visible screen.
 
 ```sh
 python3 graphics-demo.py
@@ -112,6 +115,8 @@ python3 tools/animation-demo.py
 The second demo puts live text inside an image using [Unicode placeholders](GUIDE.md#graphics). The third plays a repeating animation, holds a frame and copies pixels between frames. With Kitty’s client installed, try `kitten icat docs/images/graphics.png`. Streaming works by default. [Local transfers](GUIDE.md#image-transfers) require explicit opt-in for trusted sessions.
 
 ## Keyboard shortcuts
+
+Macs also have [Command shortcuts](MACOS.md#shortcuts), such as Cmd T and Cmd D.
 
 | Action | Shortcut |
 |---|---|
@@ -129,7 +134,7 @@ The second demo puts live text inside an image using [Unicode placeholders](GUID
 
 ## Performance
 
-Ember batches printable runs, coalesces PTY notifications and shares a Vulkan device between windows. Its [SIMD scanner](crates/scan/src/lib.rs) uses SSE2, AVX2, AVX-512BW and VL paths on supported x86-64 CPUs, and NEON on AArch64. Use `--no-default-features` to disable the custom text scanner. Kitty image decoding uses [base64-simd](https://crates.io/crates/base64-simd) with runtime dispatch in both builds.
+Ember batches printable runs, coalesces PTY notifications and shares a GPU device between windows. Its [SIMD scanner](crates/scan/src/lib.rs) uses SSE2, AVX2, AVX-512BW and VL paths on supported x86-64 CPUs, and NEON on AArch64. Use `--no-default-features` to disable the custom text scanner. Kitty image decoding uses [base64-simd](https://crates.io/crates/base64-simd) with runtime dispatch in both builds.
 
 **Measured PTY throughput** on a Ryzen 9 7950X and Radeon RX 7900 XTX running Fedora 45 KDE Wayland. Each row pools 14 timed samples per terminal in a 120 × 36 grid. Higher is faster.
 

@@ -36,6 +36,26 @@ impl Visibility {
     }
 }
 
+/// A private directory for sockets and locks. macOS gives each user one as
+/// TMPDIR.
+pub(crate) fn runtime_dir() -> Result<PathBuf> {
+    if cfg!(target_os = "macos") {
+        return Ok(std::env::temp_dir());
+    }
+    std::env::var_os("XDG_RUNTIME_DIR")
+        .map(PathBuf::from)
+        .context("Quick terminal needs XDG_RUNTIME_DIR")
+}
+pub(crate) fn lock_file(path: &Path) -> std::io::Result<File> {
+    File::options()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .mode(0o600)
+        .custom_flags(rustix::fs::OFlags::NOFOLLOW.bits() as i32)
+        .open(path)
+}
+
 pub struct Owner {
     _lock: File,
     path: PathBuf,
@@ -48,9 +68,7 @@ impl Drop for Owner {
 }
 impl Owner {
     pub fn acquire(class: &str, request: Visibility, initial_only: bool) -> Result<Option<Self>> {
-        let dir = std::env::var_os("XDG_RUNTIME_DIR")
-            .map(PathBuf::from)
-            .context("Quick terminal needs XDG_RUNTIME_DIR")?;
+        let dir = runtime_dir()?;
         let mut key = DefaultHasher::new();
         std::env::var_os("WAYLAND_DISPLAY")
             .or_else(|| std::env::var_os("DISPLAY"))
@@ -68,13 +86,7 @@ impl Owner {
             "Quick terminal requires a private runtime directory owned by this user"
         );
         let path = dir.join(format!("ember-quick-{key:x}.sock"));
-        let lock = File::options()
-            .create(true)
-            .truncate(false)
-            .write(true)
-            .mode(0o600)
-            .custom_flags(rustix::fs::OFlags::NOFOLLOW.bits() as i32)
-            .open(path.with_extension("lock"))?;
+        let lock = lock_file(&path.with_extension("lock"))?;
         match lock.try_lock() {
             Ok(()) => {}
             Err(TryLockError::Error(err)) => return Err(err.into()),
@@ -150,12 +162,13 @@ mod tests {
     #[test]
     fn one_owner_and_fixed_requests() {
         let dir = std::env::temp_dir().join(format!(
-            "ember-quick-check-{}-{}",
+            // Socket paths are limited to about 100 bytes on macOS.
+            "ember-{}-{:x}",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .unwrap()
-                .as_nanos()
+                .subsec_nanos()
         ));
         fs::DirBuilder::new().mode(0o700).create(&dir).unwrap();
         let open = |v, flag| Owner::open(&dir, 0, v, flag);

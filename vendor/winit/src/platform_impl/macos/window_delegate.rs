@@ -1190,24 +1190,15 @@ impl WindowDelegate {
     }
 
     pub(crate) fn is_zoomed(&self) -> bool {
-        // because `isZoomed` doesn't work if the window's borderless,
-        // we make it resizable temporarily.
-        let curr_mask = self.window().styleMask();
-
-        let required = NSWindowStyleMask::Titled | NSWindowStyleMask::Resizable;
-        let needs_temp_mask = !curr_mask.contains(required);
-        if needs_temp_mask {
-            self.set_style_mask(required);
+        // `isZoomed` needs a titled, resizable window. Changing the style of
+        // others for this query moves them, which can repeat without end when
+        // the application asks from a move or resize event.
+        let window = self.window();
+        if window.styleMask().contains(NSWindowStyleMask::Titled | NSWindowStyleMask::Resizable) {
+            window.isZoomed()
+        } else {
+            window.screen().is_some_and(|screen| window.frame() == screen.visibleFrame())
         }
-
-        let is_zoomed = self.window().isZoomed();
-
-        // Roll back temp styles
-        if needs_temp_mask {
-            self.set_style_mask(curr_mask);
-        }
-
-        is_zoomed
     }
 
     fn saved_style(&self) -> NSWindowStyleMask {

@@ -1,5 +1,7 @@
 # Linux compatibility report · Ember 0.11.0
 
+For Macs see [Ember on macOS](MACOS.md).
+
 This release was tested on Fedora 45 KDE, x86-64, two AMD GPUs with RADV, and Mesa lavapipe and SwiftShader software drivers on both display backends. The reference is Ghostty 1.4.0 for Linux. The [Ghostty feature overview](https://ghostty.org/docs/features), [key action reference](https://ghostty.org/docs/config/keybind/reference) and [shell integration guide](https://ghostty.org/docs/features/shell-integration) informed this checklist. The comparison covers practical workflows and selected protocol behaviors. It is not a full conformance test.
 
 | Area | Available in Ember | Known gaps and verification limits |

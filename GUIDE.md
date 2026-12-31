@@ -1,8 +1,10 @@
 # Ember 0.11.0 · User guide
 
-A Linux terminal for Wayland and X11. Ember uses Rust, a Vulkan-only wgpu backend, Linux pseudo-terminals, and an adapted Alacritty terminal engine. Each split has its own process and scrollback. Press **Ctrl+,** for settings and **Ctrl Shift P** to discover commands.
+A terminal for Linux and macOS. Ember uses Rust, wgpu with Vulkan on Linux and Metal on macOS, pseudo-terminals, and an adapted Alacritty terminal engine. Each split has its own process and scrollback. Press **Ctrl+,** for settings and **Ctrl Shift P** to discover commands.
 
 ![Ember with four live programs and vertical tabs](docs/images/vertical-tabs.png)
+
+This guide describes Linux. Most of it applies to both. [Ember on macOS](MACOS.md) covers installation, Command shortcuts and differences.
 
 ## Run
 
@@ -339,6 +341,7 @@ The root application handles window events, commands and desktop interaction. Th
 | ember-access | On-demand terminal text, selection and AT-SPI controls |
 | ember-text | Grapheme boundaries, presentation selectors and widths |
 | ember-color | COLR glyph outlines, palettes and rasterization |
+| ember-macos | Safe wrappers for the AppKit, Carbon, libproc and kqueue calls used on macOS |
 | ember-desktop | Desktop color preference, global shortcuts, notification delivery and the quick terminal control socket |
 | ember-restore | Validated session snapshots and autosave ownership |
 | ember-wallpaper | Bounded local PNG and JPEG decoding for window backgrounds |
@@ -352,7 +355,7 @@ The root application handles window events, commands and desktop interaction. Th
 | ember-theme | ANSI palette, true color and overrides |
 | ember-session | PTY worker, bounded input, event delivery |
 | ember-input | Key encoding, mouse reports and paste filtering |
-| ember-gpu | Shared Vulkan device, per-window glyph cache, rasterization, WGSL |
+| ember-gpu | Shared Vulkan or Metal device, per-window glyph cache, rasterization, WGSL |
 | ember-paint | Viewport snapshots, cursor, selection, text decorations and borders |
 
 ```sh
@@ -372,7 +375,7 @@ Original Ember files use the MIT license. [Theme notices](THEMES.txt) cover pale
 
 - [Alacritty terminal 0.26.0](https://crates.io/crates/alacritty_terminal/0.26.0) is Apache-2.0. Ember adds batched row writes, grapheme width handling, caps on retained text, query-time color snapshots, graphics placement and mode handling, keyboard stack handling, asynchronous cleanup of closed PTYs, signal cleanup on failed process startup, checked account lookup and exit status collection for held commands.
 - [Alacritty 0.17.0](https://crates.io/crates/alacritty/0.17.0) supplies the adapted Apache-2.0 keyboard sequence builder in crates/input/src/keyboard.rs. See [the Apache license](vendor/alacritty_terminal/LICENSE-APACHE).
-- [winit 0.30.13](vendor/winit/EMBER.md) includes local Wayland layer-shell support and X11 frame corrections with XCB Vulkan presentation under the Apache-2.0 license.
+- [winit 0.30.13](vendor/winit/EMBER.md) includes local Wayland layer-shell support X11 frame corrections with XCB Vulkan presentation, and macOS keyboard and borderless window fixes under the Apache-2.0 license.
 - [VTE 0.15.0](https://crates.io/crates/vte/0.15.0) is licensed under MIT or Apache-2.0. Ember adds span dispatch, control handling across partial reads, bounded OSC input, Kitty and Sixel parsing, and optional fast scanning and validation.
 - [ELYTerminal](https://github.com/ELY-Open-Source/ELYTerminal) informed the profile picker, pane navigation and background batching. Its [cursor glide](https://github.com/ELY-Open-Source/ELYTerminal/blob/d529b4b627ce6d8e0fcce721ee2cd969f8e0faf4/src/term/view/glide.rs) inspired the 90 ms easing. These features were implemented independently in Ember.
 - [Third-party notices](THIRD-PARTY.txt) accompany the build. Ghostty was used for comparison and its [theme collection](https://ghostty.org/docs/features/theme) supplied 819 color sets. The Ghostty executable is outside this distribution.

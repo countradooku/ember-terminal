@@ -1,6 +1,5 @@
 use super::*;
 use std::collections::BTreeMap;
-use winit::platform::wayland::WindowExtWayland;
 
 pub(super) struct Registration {
     generation: u64,
@@ -10,7 +9,7 @@ pub(super) struct Registration {
 
 impl Ui {
     fn present(&self, token: Option<String>) {
-        if token.is_some_and(|t| self.window.activate_with_token(t)) {
+        if token.is_some_and(|t| platform::activate(&self.window, t)) {
             self.window.set_minimized(false);
         } else {
             self.raise();

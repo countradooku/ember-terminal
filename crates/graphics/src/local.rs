@@ -1,15 +1,21 @@
-//! Optional Linux Kitty transports. Treat even a local PTY as untrusted.
-//! Paths are resolved below a configured directory. Inspect O_PATH descriptors
-//! before reopening for data. Never print a path or OS error in a PTY reply.
+//! Optional local Kitty transports. Treat even a local PTY as untrusted.
+//! Paths are resolved below a configured directory. Inspect a file before
+//! reading its data. Never print a path or OS error in a PTY reply.
 use super::*;
-use rustix::fs::{self, AtFlags, CWD, Mode, OFlags, ResolveFlags};
-use std::os::{fd::AsRawFd, unix::ffi::OsStrExt};
+use rustix::fs::{self, AtFlags, CWD, Mode, OFlags};
+use std::os::{fd::OwnedFd, unix::ffi::OsStrExt};
 use std::{
     ffi::OsStr,
     fs::File,
     os::unix::fs::FileExt,
     path::{Path, PathBuf},
 };
+#[cfg(target_os = "macos")]
+#[path = "local/macos.rs"]
+mod system;
+#[cfg(not(target_os = "macos"))]
+#[path = "local/linux.rs"]
+mod system;
 
 pub(super) const ERROR: &str = "EBADF:Failed to read image file";
 
@@ -69,6 +75,7 @@ impl Local {
             let parent = path.parent().ok_or_else(|| anyhow::anyhow!("parent"))?;
             ensure!(
                 parent == Path::new("/tmp")
+                    || cfg!(target_os = "macos") && parent == Path::new("/private/tmp")
                     || parent == shm
                     || parent.is_absolute() && parent == std::env::temp_dir(),
                 "temporary directory"
@@ -84,40 +91,50 @@ impl Local {
         Ok((root, Path::new(OsStr::from_bytes(name))))
     }
 
-    pub fn decode(&self, p: &Params, upload: &mut Upload) -> Result<Arc<Image>> {
-        let raw = std::mem::take(&mut upload.data);
-        let (root, relative) = self.location(p.medium, &raw)?;
-        let temp = p.medium != b'f';
-        let path_flags = OFlags::PATH | OFlags::CLOEXEC;
-        let dir = fs::openat2(
-            CWD,
-            root,
-            path_flags | OFlags::DIRECTORY,
-            Mode::empty(),
-            ResolveFlags::NO_SYMLINKS,
-        )?;
-        let mut resolve =
-            ResolveFlags::BENEATH | ResolveFlags::NO_MAGICLINKS | ResolveFlags::NO_XDEV;
-        if temp {
-            resolve |= ResolveFlags::NO_SYMLINKS
+    fn open(&self, medium: u8, raw: &[u8]) -> Result<Source> {
+        let (root, relative) = self.location(medium, raw)?;
+        #[cfg(target_os = "macos")]
+        if medium == b's' {
+            return Ok(Source::Memory(ember_macos::shm::Segment::open_private(
+                relative.as_os_str().as_bytes(),
+            )?));
         }
-        let pinned = fs::openat2(&dir, relative, path_flags, Mode::empty(), resolve)?;
-        let info = fs::fstat(&pinned)?;
+        let temporary = medium != b'f';
+        let (dir, file) = system::open(root, relative, temporary)?;
+        let info = fs::fstat(&file)?;
         ensure!(
             fs::FileType::from_raw_mode(info.st_mode) == fs::FileType::RegularFile
                 && info.st_nlink == 1,
             "regular file"
         );
-        if temp {
+        if temporary {
             ensure!(
                 info.st_uid == rustix::process::geteuid().as_raw() && info.st_mode & 0o077 == 0,
                 "private"
             );
         }
+        Ok(Source::File {
+            dir,
+            name: relative.to_owned(),
+            file,
+            info,
+        })
+    }
+
+    pub fn decode(&self, p: &Params, upload: &mut Upload) -> Result<Arc<Image>> {
+        let raw = std::mem::take(&mut upload.data);
+        let source = self.open(p.medium, &raw)?;
+        let temp = p.medium != b'f';
         let offset = u64::from(p.offset);
-        let remaining = u64::try_from(info.st_size)?
+        let mut remaining = source
+            .len()?
             .checked_sub(offset)
             .ok_or_else(|| anyhow::anyhow!("offset"))?;
+        if source.padded() && !p.zip && p.format != 100 {
+            // Raw pixels must fill the image exactly. Leave out the padding.
+            let pixels = u64::from(p.w) * u64::from(p.h) * u64::from(p.format / 8);
+            remaining = remaining.min(pixels)
+        }
         // kitten icat 0.48.2 sets S to the encoded name's original length
         // for its 1x1 RGB transport probes. Never relax sizes on real uploads.
         let probe = p.action == b'q'
@@ -136,22 +153,182 @@ impl Local {
             size > 0 && size <= remaining && size <= MAX_DATA as u64,
             "range"
         );
-        let source = File::open(format!("/proc/self/fd/{}", pinned.as_raw_fd()))?;
         ensure!(upload.charge(size as usize), "upload limit");
         upload.data.try_reserve_exact(size as usize)?;
         upload.data.resize(size as usize, 0);
-        source.read_exact_at(&mut upload.data, offset)?;
+        source.read(offset, &mut upload.data)?;
         let image = p.decode(std::mem::take(&mut upload.data))?;
         if temp {
-            let current = fs::statat(&dir, relative, AtFlags::SYMLINK_NOFOLLOW)?;
-            ensure!(
-                current.st_dev == info.st_dev
-                    && current.st_ino == info.st_ino
-                    && current.st_nlink == 1,
-                "changed"
-            );
-            fs::unlinkat(&dir, relative, AtFlags::empty())?;
+            source.remove()?;
         }
         Ok(image)
+    }
+}
+
+enum Source {
+    File {
+        dir: OwnedFd,
+        name: PathBuf,
+        file: OwnedFd,
+        info: fs::Stat,
+    },
+    #[cfg(target_os = "macos")]
+    Memory(ember_macos::shm::Segment),
+}
+impl Source {
+    fn len(&self) -> Result<u64> {
+        Ok(match self {
+            Self::File { info, .. } => u64::try_from(info.st_size)?,
+            #[cfg(target_os = "macos")]
+            Self::Memory(segment) => segment.len(),
+        })
+    }
+    /// The reported length can include bytes the sender never wrote.
+    fn padded(&self) -> bool {
+        !matches!(self, Self::File { .. })
+    }
+    fn read(&self, offset: u64, out: &mut [u8]) -> Result<()> {
+        match self {
+            Self::File { file, .. } => {
+                let file: File = system::readable(file)?;
+                file.read_exact_at(out, offset)?
+            }
+            #[cfg(target_os = "macos")]
+            Self::Memory(segment) => segment.read(offset, out)?,
+        }
+        Ok(())
+    }
+    fn remove(self) -> Result<()> {
+        match self {
+            Self::File {
+                dir, name, info, ..
+            } => {
+                let current = fs::statat(&dir, &name, AtFlags::SYMLINK_NOFOLLOW)?;
+                ensure!(
+                    current.st_dev == info.st_dev
+                        && current.st_ino == info.st_ino
+                        && current.st_nlink == 1,
+                    "changed"
+                );
+                fs::unlinkat(&dir, &name, AtFlags::empty())?;
+            }
+            #[cfg(target_os = "macos")]
+            Self::Memory(segment) => segment.unlink()?,
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::{PermissionsExt, symlink};
+
+    fn params(medium: u8) -> Params {
+        Params {
+            action: b'T',
+            medium,
+            format: 24,
+            w: 1,
+            h: 1,
+            ..Default::default()
+        }
+    }
+    fn load(local: &Local, p: &Params, path: &Path) -> Result<Vec<u8>> {
+        let mut upload = Upload::default();
+        upload.data = path.as_os_str().as_bytes().to_vec();
+        local.decode(p, &mut upload).map(|i| i.rgba.to_vec())
+    }
+    fn unique(prefix: &str) -> String {
+        static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        format!("{prefix}{}-{n}", std::process::id())
+    }
+
+    #[test]
+    fn image_folder_stays_confined() {
+        let base = std::env::temp_dir().canonicalize().unwrap();
+        let root = base.join(unique("ember-images-"));
+        let outside = base.join(unique("ember-outside-"));
+        std::fs::create_dir(&root).unwrap();
+        std::fs::write(&outside, [1, 2, 3]).unwrap();
+        std::fs::write(root.join("a.rgb"), [9, 7, 8, 5, 4]).unwrap();
+        symlink("a.rgb", root.join("inside")).unwrap();
+        symlink(&outside, root.join("escape")).unwrap();
+        let local = Local {
+            temporary: false,
+            directory: root.clone(),
+        };
+        let p = Params {
+            offset: 1,
+            size: 3,
+            ..params(b'f')
+        };
+        assert_eq!(
+            load(&local, &p, &root.join("a.rgb")).unwrap(),
+            [7, 8, 5, 255]
+        );
+        assert_eq!(
+            load(&local, &p, &root.join("inside")).unwrap(),
+            [7, 8, 5, 255]
+        );
+        assert!(root.join("a.rgb").exists());
+        for bad in [
+            root.join("escape"),
+            root.join("../").join(outside.file_name().unwrap()),
+            outside.clone(),
+            root.clone(),
+            root.join("missing"),
+        ] {
+            assert!(load(&local, &p, &bad).is_err(), "{bad:?}");
+        }
+        std::fs::hard_link(root.join("a.rgb"), root.join("b.rgb")).unwrap();
+        assert!(load(&local, &p, &root.join("a.rgb")).is_err());
+        std::fs::remove_dir_all(root).unwrap();
+        std::fs::remove_file(outside).unwrap();
+    }
+
+    #[test]
+    fn temporary_files_are_private_and_removed() {
+        let on = Local {
+            temporary: true,
+            ..Default::default()
+        };
+        for dir in [std::env::temp_dir(), "/tmp".into()] {
+            let path = dir.join(unique("tty-graphics-protocol-"));
+            std::fs::write(&path, [1, 2, 3]).unwrap();
+            let mode = |m| std::fs::set_permissions(&path, PermissionsExt::from_mode(m)).unwrap();
+            mode(0o644);
+            assert!(load(&on, &params(b't'), &path).is_err());
+            mode(0o600);
+            assert!(load(&Local::default(), &params(b't'), &path).is_err());
+            assert!(path.exists());
+            assert_eq!(load(&on, &params(b't'), &path).unwrap(), [1, 2, 3, 255]);
+            assert!(!path.exists());
+        }
+        let link = std::env::temp_dir().join(unique("tty-graphics-protocol-"));
+        symlink("/etc/hosts", &link).unwrap();
+        assert!(load(&on, &params(b't'), &link).is_err());
+        std::fs::remove_file(link).unwrap();
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn shared_memory_ignores_page_padding() {
+        let on = Local {
+            temporary: true,
+            ..Default::default()
+        };
+        let name = unique("icat-");
+        ember_macos::shm::create(&name, &[4, 5, 6], 0o600).unwrap();
+        let path = PathBuf::from(format!("/{name}"));
+        // The probe of `kitten icat` reports the length of its encoded name.
+        let probe = Params {
+            action: b'q',
+            size: path.as_os_str().len() as u32,
+            ..params(b's')
+        };
+        assert_eq!(load(&on, &probe, &path).unwrap(), [4, 5, 6, 255]);
+        assert!(load(&on, &params(b's'), &path).is_err());
     }
 }

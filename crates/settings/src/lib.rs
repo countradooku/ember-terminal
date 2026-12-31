@@ -76,6 +76,8 @@ const NAMES: [&[&str]; 6] = [
         "Command alerts",
         "Alert action",
         "Alert delay",
+        #[cfg(target_os = "macos")]
+        "Option as Alt",
     ],
     &[
         "Vertical tabs",
@@ -111,6 +113,37 @@ const NAMES: [&[&str]; 6] = [
         "Copy format",
     ],
 ];
+#[cfg(target_os = "macos")]
+mod text {
+    pub const OPACITY_HINT: &str = "Terminal background. Text stays opaque.";
+    pub const BLUR_HINT: &str = "Blurs what is behind. Needs opacity < 100%.";
+    pub const IMAGE_HINT: &str = "Drop an image or paste a path with Cmd V.";
+    pub const WINDOW_HINT: &str = "Shows what is behind the window.";
+    pub const COPY_HINT: &str = "Clear selection after Cmd C.";
+    pub const IMAGE_HELP: &str =
+        "Drop a PNG or JPEG here, paste a path with Cmd V, or press Delete to remove.";
+    pub const QUICK_HELP: &str = "Cmd Shift Space   Toggle quick terminal";
+    pub const PASTE_HELP: &str = "Cmd V   Paste a local path";
+    pub const FOOTER: &str = "Tab  section    ← →  adjust    Cmd S  save";
+}
+#[cfg(not(target_os = "macos"))]
+mod text {
+    pub const OPACITY_HINT: &str = "Terminal background. Requires compositor support.";
+    pub const BLUR_HINT: &str = "Requires a compatible compositor and opacity < 100%.";
+    pub const IMAGE_HINT: &str = "Drop an image or paste a path with Ctrl V.";
+    pub const WINDOW_HINT: &str = "Window transparency depends on the compositor.";
+    pub const COPY_HINT: &str = "Clear selection after Ctrl Shift C.";
+    pub const IMAGE_HELP: &str =
+        "Drop a PNG or JPEG here, paste a path with Ctrl V, or press Delete to remove.";
+    pub const QUICK_HELP: &str = "Ctrl Shift F12   Toggle quick terminal";
+    pub const PASTE_HELP: &str = "Ctrl V   Paste a local path";
+    pub const FOOTER: &str = "Tab  section    ← →  adjust    Ctrl S  save";
+}
+use text::*;
+/// Ctrl, or Command on macOS, which never types text.
+fn command(mods: ModifiersState) -> bool {
+    mods.control_key() || cfg!(target_os = "macos") && mods.super_key()
+}
 const HINTS: [&[&str]; 6] = [
     &[
         "Type a theme name to filter. Arrows cycle matches.",
@@ -132,7 +165,7 @@ const HINTS: [&[&str]; 6] = [
         "Background of selected text.",
         "Choose a swatch below to edit it.",
         "Type six hexadecimal digits.",
-        "Terminal background. Requires compositor support.",
+        OPACITY_HINT,
         "Desktop light mode. Type to filter, Delete resets.",
         "Desktop dark mode. Type to filter, Delete resets.",
     ],
@@ -152,6 +185,8 @@ const HINTS: [&[&str]; 6] = [
         "Requires a shell that sends OSC 133 markers.",
         "Bell marks a tab. Notify sends a desktop alert.",
         "Minimum command duration before alerting.",
+        #[cfg(target_os = "macos")]
+        "Option keys that act as Alt instead of typing symbols.",
     ],
     &[
         "Show tabs in a sidebar on the left.",
@@ -161,17 +196,17 @@ const HINTS: [&[&str]; 6] = [
         "Screen edge for the quick terminal on next show.",
         "Percentage of the screen on next show.",
         "Hide the quick terminal when focus leaves.",
-        "Requires a compatible compositor and opacity < 100%.",
+        BLUR_HINT,
         "MiB per screen. Zero disables images.",
         "Reads and removes Kitty transfers. Trusted sessions only.",
     ],
     &[
-        "Drop an image or paste a path with Ctrl V.",
+        IMAGE_HINT,
         "Contain shows the full image. Cover fills the pane.",
         "Anchor the image within each pane.",
         "Tile the image across unused space.",
         "Relative to the window opacity. Above 100% boosts alpha.",
-        "Window transparency depends on the compositor.",
+        WINDOW_HINT,
     ],
     &[
         "Auto hides the bar when there is just one tab.",
@@ -183,7 +218,7 @@ const HINTS: [&[&str]; 6] = [
         "Start new tabs in the current folder.",
         "Start splits in the current folder.",
         "Clear selection on typing, paste and IME.",
-        "Clear selection after Ctrl Shift C.",
+        COPY_HINT,
         "Mixed offers plain text and formatted HTML.",
     ],
 ];
@@ -440,6 +475,7 @@ impl Editor {
             (2, 12) => s.notify_on_command_finish.clone(),
             (2, 13) => s.notify_on_command_finish_action.clone(),
             (2, 14) => format!("{} ms", s.notify_on_command_finish_after_ms),
+            (2, 15) => s.macos_option_as_alt.clone(),
             (3, 0) => toggle(s.vertical_tabs),
             (3, 1) => toggle(s.restore_session),
             (3, 2) => toggle(s.inline_images),
@@ -628,6 +664,14 @@ impl Editor {
                 }
                 .into()
             }
+            (2, 15) => {
+                let names = ["none", "left", "right", "both"];
+                let i = names
+                    .iter()
+                    .position(|v| *v == s.macos_option_as_alt)
+                    .unwrap_or_default();
+                s.macos_option_as_alt = names[cycle(i, delta, 4)].into()
+            }
             (3, 0) => s.vertical_tabs = !s.vertical_tabs,
             (3, 1) => s.restore_session = !s.restore_session,
             (3, 2) => s.inline_images = !s.inline_images,
@@ -651,11 +695,7 @@ impl Editor {
                     (i32::from(s.image_storage_mib) + delta * 4).clamp(0, 96) as u8
             }
             (3, 9) => s.kitty_local_transfers = !s.kitty_local_transfers,
-            (4, 0) => {
-                self.error =
-                    "Drop a PNG or JPEG here, paste a path with Ctrl V, or press Delete to remove."
-                        .into()
-            }
+            (4, 0) => self.error = IMAGE_HELP.into(),
             (4, 1) => {
                 let i = FITS
                     .iter()
@@ -781,7 +821,7 @@ impl Editor {
             }
             Key::Character(c)
                 if ((self.page == 0 && self.row == 0) || self.preview_mode().is_some())
-                    && !mods.control_key()
+                    && !command(mods)
                     && self.filter.len() < 50 =>
             {
                 self.filter.push_str(&c.to_lowercase());
@@ -806,7 +846,7 @@ impl Editor {
                 }
             }
             Key::Named(N::Escape) if self.hex.take().is_none() => return Outcome::Cancel,
-            Key::Character(c) if mods.control_key() && c.eq_ignore_ascii_case("s") => {
+            Key::Character(c) if command(mods) && c.eq_ignore_ascii_case("s") => {
                 return self.activate(Hit::Save);
             }
             Key::Named(N::Tab) => {
@@ -829,7 +869,7 @@ impl Editor {
                     h.pop();
                 }
             }
-            Key::Character(c) => {
+            Key::Character(c) if !mods.super_key() => {
                 for ch in c.chars() {
                     self.type_hex(ch)
                 }
@@ -1064,7 +1104,7 @@ impl Editor {
             r.text(
                 preview_x,
                 area.y + area.h + gap * 2,
-                "Ctrl Shift F12   Toggle quick terminal",
+                QUICK_HELP,
                 DIM,
                 right,
                 false,
@@ -1125,14 +1165,7 @@ impl Editor {
                     right,
                     false,
                 );
-                r.text(
-                    preview_x,
-                    y + ch + gap,
-                    "Ctrl V   Paste a local path",
-                    DIM,
-                    right,
-                    false,
-                );
+                r.text(preview_x, y + ch + gap, PASTE_HELP, DIM, right, false);
             } else {
                 let editable = self.preview_mode().is_none() || self.preview_index().is_none();
                 let sw = preview_w / 8;
@@ -1376,7 +1409,7 @@ impl Editor {
             r.text(
                 left + button + 3 * gap,
                 by + gap,
-                "Tab  section    ← →  adjust    Ctrl S  save",
+                FOOTER,
                 DIM,
                 right - 2 * button - gap,
                 false,

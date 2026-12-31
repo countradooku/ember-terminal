@@ -11,10 +11,7 @@ use alacritty_terminal::{
 use anyhow::Result;
 use ember_config::Settings;
 use ember_layout::{Metrics, Rect};
-use rustix::{
-    event::{PollFd, PollFlags, poll},
-    process::{Pid, PidfdFlags, pidfd_open},
-};
+use rustix::event::{PollFd, PollFlags, poll};
 use std::{
     collections::VecDeque,
     io::{ErrorKind, Read, Write},
@@ -27,7 +24,9 @@ use std::{
     time::Instant,
 };
 mod hints;
+mod process;
 pub use hints::Progress;
+pub use process::foreground;
 pub type Sink = Arc<dyn Fn(Notice) + Send + Sync>;
 
 pub struct Notice(pub u64, pub Event);
@@ -205,7 +204,11 @@ impl Pane {
             args
         };
         if let Some((exe, argv)) = cmd.split_first() {
-            options.shell = Some(Shell::new(exe.clone(), argv.to_vec()))
+            let mut argv = argv.to_vec();
+            if args.is_empty() && argv.is_empty() && process::login_shell(exe) {
+                argv.push("-l".into())
+            }
+            options.shell = Some(Shell::new(exe.clone(), argv))
         }
         for (k, v) in [
             ("TERM", "xterm-256color"),
@@ -215,6 +218,7 @@ impl Pane {
         ] {
             options.env.insert(k.into(), v.into());
         }
+        process::prepare(&mut options);
         let hooks = if args.is_empty() && settings.shell_integration {
             hooks::Hooks::setup(&mut options, cmd).unwrap_or_else(|e| {
                 eprintln!("Ember · shell hooks unavailable: {e}");
@@ -287,7 +291,7 @@ impl Pane {
                 inbox.pending = false
             }
             Event::ShellPrompt => {
-                if let Ok(path) = std::fs::read_link(format!("/proc/{}/cwd", self.pid)) {
+                if let Some(path) = process::cwd(self.pid) {
                     self.title = path
                         .file_name()
                         .unwrap_or_else(|| path.as_os_str())
@@ -330,8 +334,9 @@ impl Pane {
         if self.ended.is_some() {
             return self.last_dir.borrow().clone();
         }
-        std::fs::read_link(format!("/proc/{}/cwd", self.pid))
-            .ok()
+        // The macOS login process hides its directory until the shell starts.
+        process::cwd(self.pid)
+            .or_else(|| self.last_dir.borrow().clone())
             .filter(|p| p.is_dir())
     }
     fn notify(&self) {
@@ -455,8 +460,7 @@ fn run(
     term: Shared,
     listener: Listener,
 ) {
-    let child = Pid::from_raw(pty.child().id() as _)
-        .and_then(|id| pidfd_open(id, PidfdFlags::empty()).ok());
+    let child = process::exit_watch(pty.child().id());
     let mut parser: Processor = Processor::new();
     let mut buf = vec![0u8; 128 * 1024];
     let mut total = 0u64;
@@ -549,8 +553,8 @@ fn run(
         let q = inbox.lock().unwrap();
         let _ = pty.file().write(q.bytes.as_slices().0);
     }
-    // Linux can hang up the PTY a little before the exit status is
-    // waitable. Allow the pidfd to catch up, never wait on a live process
+    // The kernel can hang up the PTY a little before the exit status is
+    // waitable. Allow the exit watch to catch up, never wait on a live process
     // that just closed its stdio or delay a user-requested shutdown.
     if !inbox.lock().unwrap().stop
         && let Some(pid) = &child

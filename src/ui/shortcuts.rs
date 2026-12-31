@@ -394,7 +394,8 @@ impl Ui {
                 value == "toggle_command_palette" || value.eq_ignore_ascii_case("Command palette")
             }
             None => {
-                self.mods == Mods::CONTROL | Mods::SHIFT
+                (self.mods == Mods::CONTROL | Mods::SHIFT
+                    || cfg!(target_os = "macos") && self.mods == Mods::SUPER | Mods::SHIFT)
                     && matches!(e.logical_key.as_ref(),Key::Character(c) if c.eq_ignore_ascii_case("p"))
             }
         }

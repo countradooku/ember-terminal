@@ -15,6 +15,8 @@ enum AppEvent {
     Notification(u64, Option<String>),
     Access(Box<ember_access::Event>),
     Quick(Visibility),
+    #[cfg(target_os = "macos")]
+    Menu(usize),
     LaunchFailed(winit::window::WindowId),
     Terminal(session::Notice),
     Scheme(u64, Option<bool>),
@@ -88,8 +90,13 @@ impl Args {
                     break;
                 }
                 "-h" | "--help" => {
+                    let keys = if cfg!(target_os = "macos") {
+                        "Cmd+, opens Settings. Cmd+Shift+P opens the command palette."
+                    } else {
+                        "Ctrl+, opens Settings. Ctrl+Shift+P opens the command palette."
+                    };
                     println!(
-                        "Ember • Linux Vulkan terminal\nember [--fresh] [--quick-terminal[=show|hide|toggle]] [--config FILE | --no-config] [--grid COLSxROWS] [--class ID] [--title TITLE] [--hold] [-d DIR] [-e PROGRAM [ARG ...]]\nember [--config FILE] --check-config | --list-actions | --list-shells | --list-themes | --list-fonts\nCtrl+, opens Settings. Ctrl+Shift+P opens the command palette."
+                        "Ember • A Vulkan and Metal terminal for Linux and macOS\nember [--fresh] [--quick-terminal[=show|hide|toggle]] [--config FILE | --no-config] [--grid COLSxROWS] [--class ID] [--title TITLE] [--hold] [-d DIR] [-e PROGRAM [ARG ...]]\nember [--config FILE] --check-config | --list-actions | --list-shells | --list-themes | --list-fonts\n{keys}"
                     );
                     std::process::exit(0)
                 }
@@ -174,6 +181,8 @@ impl Args {
     }
 }
 fn main() -> Result<()> {
+    #[cfg(target_os = "macos")]
+    ember_macos::process::follow_bundle_link();
     let args = Args::parse()?;
     let _owner = if let Some(request) = args.quick {
         let Some(owner) = Owner::acquire(
@@ -188,7 +197,20 @@ fn main() -> Result<()> {
     } else {
         None
     };
-    let el = EventLoop::<AppEvent>::with_user_event().build()?;
+    let mut builder = EventLoop::<AppEvent>::with_user_event();
+    #[cfg(target_os = "macos")]
+    {
+        use winit::platform::macos::{ActivationPolicy, EventLoopBuilderExtMacOS};
+        ember_macos::repeat_held_keys();
+        builder.with_default_menu(false);
+        // The panel is a separate process without a Dock icon of its own.
+        builder.with_activation_policy(if args.quick.is_some() {
+            ActivationPolicy::Accessory
+        } else {
+            ActivationPolicy::Regular
+        });
+    }
+    let el = builder.build()?;
     if let Some(owner) = &_owner {
         let proxy = el.create_proxy();
         owner.listen(move |v| proxy.send_event(AppEvent::Quick(v)).is_ok())?;

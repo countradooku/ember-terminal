@@ -4,7 +4,7 @@ use ember_text::field::{Field, width};
 impl Ui {
     pub(super) fn field_key(&mut self, key: &Key<&str>) -> bool {
         let shift = self.mods.shift_key();
-        let ctrl = self.mods.control_key();
+        let ctrl = platform::primary(self.mods);
         let overview = self.overlay == Overlay::Overview;
         match key {
             Key::Named(N::Backspace | N::Delete) => {
