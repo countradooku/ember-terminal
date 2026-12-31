@@ -33,6 +33,25 @@ pub fn bounds(r: Rect) -> accesskit::Rect {
     )
 }
 
+const RUN: usize = 240;
+fn field_run(i: usize) -> NodeId {
+    NodeId((1 << 58) + i as u64)
+}
+pub fn select_field(value: &mut ember_text::field::Field, selection: TextSelection) -> bool {
+    let count = value.chars().count();
+    let offset = |pos: TextPosition| {
+        let run = pos.node.0.checked_sub(field_run(0).0)? as usize;
+        if run > count.saturating_sub(1) / RUN || pos.character_index > RUN {
+            return None;
+        }
+        Some(run * RUN + pos.character_index)
+    };
+    match (offset(selection.anchor), offset(selection.focus)) {
+        (Some(a), Some(b)) => value.select(a, b),
+        _ => false,
+    }
+}
+
 pub struct WindowTree {
     root: Node,
     nodes: Vec<(NodeId, Node)>,
@@ -92,54 +111,68 @@ impl WindowTree {
             focus: self.focus,
         }
     }
-    pub fn field(&mut self, label: &str, value: &str, area: Rect, cw: i32) {
+    pub fn field(&mut self, label: &str, value: &ember_text::field::Field, area: Rect, cw: i32) {
+        use ember_text::{UnicodeSegmentation, cluster_width};
         let mut field = Node::new(Role::TextInput);
         field.set_label(label);
         field.add_action(Action::SetValue);
+        field.add_action(Action::SetTextSelection);
+        field.add_action(Action::ReplaceSelectedText);
         field.set_bounds(bounds(area));
-        field.set_value(value);
+        field.set_value(&**value);
         let mut space = true;
-        // The editor caps queries at 256 scalars. Each text run has u8 word indices.
-        let mut chars = value.chars().peekable();
+        let mut cells = value
+            .graphemes(true)
+            .flat_map(|g| {
+                let w = cluster_width(g) as i32 * cw;
+                g.chars()
+                    .enumerate()
+                    .map(move |(i, c)| (c, if i == 0 { w } else { 0 }))
+            })
+            .peekable();
+        let scroll = value.view((area.w / cw.max(1)).max(0) as usize).start as i32 * cw;
+        let mut x = area.x - scroll;
         let mut base = 0;
         loop {
-            let id = NodeId(7 + base as u64 / 240);
+            let id = field_run(base);
             let mut run = Run::default();
-            for i in 0..240 {
-                let Some(c) = chars.next() else {
-                    break;
-                };
-                run.push(c, &[], i * cw, cw, &mut space);
+            let start = x;
+            for _ in 0..RUN {
+                let Some((c, w)) = cells.next() else { break };
+                run.push(c, &[], x - start, w, &mut space);
+                x += w;
             }
-            let n = run.lengths.len();
-            let rect = Rect {
-                x: area.x + base * cw,
-                w: (n as i32 * cw).max(1),
+            let mut text = run.node(Rect {
+                x: start,
+                w: (x - start).max(1),
                 ..area
-            };
-            let mut text = run.node(rect);
+            });
             if base > 0 {
-                text.set_previous_on_line(NodeId(id.0 - 1));
+                text.set_previous_on_line(field_run(base - 1));
             }
-            let more = chars.peek().is_some() && base < 240;
+            let more = cells.peek().is_some();
             if more {
-                text.set_next_on_line(NodeId(id.0 + 1));
+                text.set_next_on_line(field_run(base + 1));
             }
             self.nodes.push((id, text));
             field.push_child(id);
             if !more {
-                let pos = TextPosition {
-                    node: id,
-                    character_index: n,
-                };
-                field.set_text_selection(TextSelection {
-                    anchor: pos,
-                    focus: pos,
-                });
                 break;
             }
-            base += 240;
+            base += 1;
         }
+        let position = |pos: usize| {
+            let row = (pos / RUN).min(base);
+            TextPosition {
+                node: field_run(row),
+                character_index: pos - row * RUN,
+            }
+        };
+        let (a, b) = value.offsets();
+        field.set_text_selection(TextSelection {
+            anchor: position(a),
+            focus: position(b),
+        });
         self.add(NodeId(6), field, true);
     }
     pub fn terminal<T: EventListener>(&mut self, term: &Term<T>, pane: Pane<'_>, metrics: Metrics) {
@@ -485,7 +518,7 @@ mod tests {
         );
         tree.field(
             "Command",
-            &"β".repeat(256),
+            &"β".repeat(256).into(),
             Rect {
                 x: 0,
                 y: 0,

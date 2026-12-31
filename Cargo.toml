@@ -1,6 +1,6 @@
 [package]
 name = "ember-term"
-version = "0.9.0"
+version = "0.10.0"
 edition = "2024"
 license = "MIT AND Apache-2.0"
 description = "A Linux terminal with a Vulkan renderer"
@@ -10,7 +10,7 @@ members = ["crates/*"]
 exclude = ["vendor/winit", "vendor/vte", "vendor/alacritty_terminal"]
 
 [workspace.package]
-version = "0.9.0"
+version = "0.10.0"
 edition = "2024"
 
 [[bin]]
@@ -44,6 +44,7 @@ ember-paint = { path = "crates/paint" }
 ember-theme = { path = "crates/theme" }
 
 [dependencies]
+ember-text = { path = "crates/text" }
 shlex = "2"
 ember-copy = {path="crates/copy"}
 ember-access={path="crates/access"}

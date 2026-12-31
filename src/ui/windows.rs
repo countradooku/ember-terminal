@@ -14,6 +14,7 @@ use winit::{
     },
     window::{UserAttentionType, WindowId},
 };
+mod desktop;
 mod quick;
 mod transfers;
 
@@ -50,6 +51,7 @@ pub(crate) struct App {
     windows: Vec<Ui>,
     gpu: Option<Vulkan>,
     portal: Option<(u64, ember_desktop::Watch)>,
+    global: Option<desktop::Registration>,
     scheme: Option<bool>,
     config_path: Option<PathBuf>,
     settings: Settings,
@@ -65,6 +67,7 @@ impl App {
             windows: Vec::new(),
             gpu: None,
             portal: None,
+            global: None,
             scheme: None,
             config_path: args.config_path.clone(),
             settings: args.settings.clone(),
@@ -202,6 +205,7 @@ impl App {
         self.windows.push(ui);
     }
     fn sync_portal(&mut self) {
+        self.sync_shortcuts();
         if self.settings.light_theme.is_empty() && self.settings.dark_theme.is_empty() {
             self.portal = None;
             self.scheme = None;
@@ -220,6 +224,10 @@ impl App {
         }
     }
     fn start(&mut self, el: &ActiveEventLoop, args: Args) -> Result<()> {
+        let proxy = self.proxy.clone();
+        ember_desktop::notify::on_click(move |pane, token| {
+            let _ = proxy.send_event(AppEvent::Notification(pane, token));
+        });
         self.sync_portal();
         if self.quick.enabled {
             return self.reveal(el, Some(args));
@@ -432,6 +440,14 @@ impl ApplicationHandler<AppEvent> for App {
                 return;
             }
             AppEvent::Terminal(event) => event,
+            AppEvent::Global(generation, id, token) => {
+                self.global_action(el, generation, &id, token);
+                return;
+            }
+            AppEvent::Notification(pane, token) => {
+                self.notification(el, pane, token);
+                return;
+            }
             AppEvent::LaunchFailed(id) => {
                 if let Some(ui) = self.windows.iter_mut().find(|ui| ui.window.id() == id) {
                     ui.alert("Quick terminal failed · check layer-shell v4 and XDG_RUNTIME_DIR")

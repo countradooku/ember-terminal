@@ -11,6 +11,8 @@ impl From<ember_access::Event> for AppEvent {
     }
 }
 enum AppEvent {
+    Global(u64, String, Option<String>),
+    Notification(u64, Option<String>),
     Access(Box<ember_access::Event>),
     Quick(Visibility),
     LaunchFailed(winit::window::WindowId),

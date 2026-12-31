@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 //! Terminal graphemes. A leader occupies one or two columns, and carries
 //! at most sixteen additional scalars, including variation selectors.
+pub mod field;
 use unicode_properties::{EmojiStatus, UnicodeEmoji};
 pub use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};

@@ -18,7 +18,9 @@ Split your workspace, preview images in the shell, and reopen your layout tomorr
 
 <p align="center"><sub>12.6-second recording of Ember 0.6.0 · <a href="docs/images/graphics.png">Still image</a> · <a href="graphics-demo.py">Run the graphics demo</a></sub></p>
 
-**New in 0.9** · [Bidirectional text](GUIDE.md#reading-mixed-text) · [Accessible selection and search](GUIDE.md#accessibility) · [Kitty layers and Sixel erasure](GUIDE.md#graphics) · [Eight Vulkan and display combinations tested](BENCHMARKS.md#driver-matrix)
+**New in 0.10** · [Global shortcuts](GUIDE.md#global-shortcuts) · [Click an alert to return to its pane](GUIDE.md#progress-alerts-and-working-directories) · [Accessible field editing](GUIDE.md#accessibility) · [Conditional shortcuts](GUIDE.md#configuration)
+
+**Rendering** · [Bidirectional text](GUIDE.md#reading-mixed-text) · [Kitty layers and Sixel erasure](GUIDE.md#graphics) · [Eight Vulkan and display combinations tested](BENCHMARKS.md#driver-matrix)
 
 **Workspace tools** · [Copy colors and styles](GUIDE.md#copy-and-export) · [Get notified when a command finishes](GUIDE.md#command-completion) · [Inspect VT events](GUIDE.md#live-windows-and-inspector) · [Compare all 88 Ghostty actions](docs/actions.md)
 
@@ -129,16 +131,16 @@ Ember batches printable runs, coalesces PTY notifications and shares a Vulkan de
 
 **Measured PTY throughput** on a Ryzen 9 7950X and Radeon RX 7900 XTX running Fedora 45 KDE Wayland. Each row pools 14 timed samples per terminal in a 120 × 36 grid. Higher is faster.
 
-| Input | Ember 0.9.0 | Ghostty 1.4.0 | Difference |
+| Input | Ember 0.10.0 | Ghostty 1.4.0 | Difference |
 |---|---:|---:|---:|
-| ASCII | 151.63 MiB/s | 129.56 MiB/s | +17.0% |
-| ANSI colors | 120.02 MiB/s | 98.77 MiB/s | +21.5% |
-| Mixed Unicode | 154.78 MiB/s | 135.94 MiB/s | +13.9% |
+| ASCII | 159.77 MiB/s | 134.05 MiB/s | +19.2% |
+| ANSI colors | 127.89 MiB/s | 104.60 MiB/s | +22.3% |
+| Mixed Unicode | 159.12 MiB/s | 144.82 MiB/s | +9.9% |
 
 Ember led in both rounds on this machine. The timer stops when the terminal answers a cursor query. A frame can reach the display later. Interactive latency, frame pacing and other hardware need separate testing. [Methodology and raw results](BENCHMARKS.md) · [Benchmark script](bench.py)
 
 ## Project status
 
-**0.9.0 is a testing release.** The workspace passed 100 release tests with default features and 100 with the portable parser. Vulkan checks covered two AMD GPUs and two software drivers under Wayland and X11. Further work includes paragraphs spanning multiple viewports, real screen-reader workflows, long-running memory tests and additional GPU vendors. See the [Linux compatibility report](COMPATIBILITY.md) for differences from Ghostty and the limits of the memory checks.
+**0.10.0 is a testing release.** The workspace passed 104 release tests with default features and 104 with the portable parser. Vulkan checks covered two AMD GPUs and two software drivers under Wayland and X11. Further work includes paragraphs spanning multiple viewports, real screen-reader workflows, long-running memory tests and additional GPU vendors. See the [Linux compatibility report](COMPATIBILITY.md) for differences from Ghostty and the limits of the memory checks.
 
 Developers can start with the [workspace map and test commands](GUIDE.md#development). Original Ember code uses the [MIT license](LICENSE). The project adapts parts of Alacritty, VTE and winit. See [origins and licenses](GUIDE.md#origins-and-licenses), [theme credits](THEMES.txt) and [third-party notices](THIRD-PARTY.txt).

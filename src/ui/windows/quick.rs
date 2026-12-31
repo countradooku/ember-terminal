@@ -9,7 +9,7 @@ use winit::{
 };
 
 pub(super) struct Parked {
-    tabs: Vec<Tab>,
+    pub(super) tabs: Vec<Tab>,
     current: usize,
     title: String,
     font_size: f32,
@@ -239,7 +239,7 @@ impl App {
                 completion::finish(&self.settings, p, false, *duration, *status);
             }
             Event::Notification(title, body) if self.settings.desktop_notifications => {
-                ember_desktop::notify::send(title, body);
+                ember_desktop::notify::send(p.id, title, body);
                 p.bell = true;
             }
             _ => {}

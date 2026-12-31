@@ -1,4 +1,4 @@
-# Ember 0.9.0 · User guide
+# Ember 0.10.0 · User guide
 
 A Linux terminal for Wayland and X11. Ember uses Rust, a Vulkan-only wgpu backend, Linux pseudo-terminals, and an adapted Alacritty terminal engine. Each split has its own process and scrollback. Press **Ctrl+,** for settings and **Ctrl Shift P** to discover commands.
 
@@ -111,6 +111,21 @@ A separate process owns the quick terminal for each user, display and applicatio
 
 Hiding releases the window and renderer while keeping tabs, split panes, processes, history and image data in memory. Hidden panes cannot access the clipboard. Exit the last shell to end the panel, including while hidden. Automatic session restoration applies to ordinary instances. Save manually while visible to take a layout snapshot.
 
+## Global shortcuts
+
+To use Ember shortcuts while another application has focus, add this optional table to your config and press **Ctrl Shift L** in an ordinary Ember window. The desktop can prompt for approval and let you change the keys. Leave the table empty to disable registration.
+
+```toml
+[global_shortcuts]
+toggle_quick_terminal = "LOGO+grave"
+new_window = "CTRL+ALT+Return"
+activate = "LOGO+F10"
+```
+
+Ember uses the [GlobalShortcuts portal](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.GlobalShortcuts.html). Use XKB key names with uppercase modifiers such as CTRL, ALT, SHIFT and LOGO. Bind a single chord to each of the actions above or to `new_tab`, `previous_tab`, `next_tab`, `command_palette` or `settings`. The desktop decides which triggers are granted. A modal dialog or Settings stays open when a tab switch arrives.
+
+One ordinary Ember process owns registration per session bus. Other configured instances wait for ownership. Keep an ordinary window running, or use the desktop launcher shortcut described under [Quick terminal](#quick-terminal). The panel process alone does not register shortcuts. If the desktop denies the request, local bindings still work. Change the table and reload or restart to request registration again.
+
 ## Progress, alerts and working directories
 
 Programs can use [OSC 9 progress reports](https://ghostty.org/docs/vt/osc/conemu) to show [progress in tabs and panes](docs/images/progress.png). Stale values expire after 15 seconds. Try this in Bash or Zsh.
@@ -123,7 +138,7 @@ printf '\033]9;4;0\007'
 
 Two optional permissions under **Settings → Terminal** default to off. These apply to terminal output, including text from remote hosts.
 
-- **Desktop alerts** allows OSC 9 and OSC 777 messages through the [desktop notification service](https://specifications.freedesktop.org/notification/latest/protocol.html). Ember escapes markup, limits text length and sends at most one alert per second. Alerts have no executable actions.
+- **Desktop alerts** allows OSC 9 and OSC 777 messages through the [desktop notification service](https://specifications.freedesktop.org/notification/latest/protocol.html). Ember escapes markup, limits text length and sends at most one alert per second. When the service supports actions, clicking an alert requests focus for its original pane. This also applies to [command completion](#command-completion) alerts. A click can reveal a hidden panel. It cannot run commands. Ember remembers up to 64 destinations for ten minutes and forgets a destination on use or dismissal. Closed panes are ignored. Finish an open dialog before switching panes.
 - **Trust OSC 7** lets output suggest a local directory for new panes and saved sessions. Only UTF-8 file URLs with an empty host, localhost or the local hostname are accepted. A remote process can print a local-looking URL. Leave this off for untrusted output.
 
 ## Live windows and inspector
@@ -166,9 +181,11 @@ The layout starts at the top visible row and works in chunks of up to 16 rows, w
 
 Ember uses [AccessKit](https://docs.rs/accesskit_winit/0.34.3/accesskit_winit/) to provide Linux AT-SPI support. When desktop accessibility is enabled, a screen reader can inspect visible terminal text, caret and linear selection, focus a split, switch tabs and operate Settings. Use Ctrl+, to open Settings, Tab to change section, arrows to adjust a row, and Save to commit changes. Accessibility clients can select visible text and clear a selection, replace the contents of Find, Rename, tab filtering and command search fields, and activate visible command results. The terminal does not accept text replacement through AT-SPI. The inspector exposes controls to start, pause, resume or clear the trace.
 
+**Editing fields** · Use Left and Right to move by grapheme, Shift to extend a selection, Home and End to jump, and Ctrl A, C, X or V to select all, copy, cut or paste. Backspace and Delete respect joined emoji and combining marks. In the tab overview, plain arrows navigate thumbnails. Hold Ctrl to move the filter caret. AT-SPI clients can set a caret or selection in these fields. A request to split a grapheme is ignored.
+
 Ember builds the tree on demand, with updates at most once per 60 ms while the window redraws. Scroll back to read older output. Only visible rows are included. Concealed cells become spaces. Image placeholders use an object replacement character. Terminal content, tab titles and configuration labels visible in the tree are available to accessibility clients. The tree excludes queued paste contents and raw PTY input.
 
-The tree labels up to 256 visible inline image placements with the protocol and source dimensions. Ember does not infer a description of their content. The [AT-SPI test](tools/accessibility-check.py) uses a separate client and a private desktop bus. Reading with Orca, braille navigation, free cursor editing in fields and complex selection need further testing.
+The tree labels up to 256 visible inline image placements with the protocol and source dimensions. Ember does not infer a description of their content. The [AT-SPI test](tools/accessibility-check.py) uses a separate client and a private desktop bus. Reading with Orca, braille navigation, complex selection and speech feedback during edits need further testing.
 
 ## Graphics
 
@@ -237,11 +254,16 @@ The top-level setting `font_features = { zero = 1, ss01 = 1, calt = 0 }` selects
 
 Under `[bindings]` use a lowercase key chord and a command name from `ember --list-actions`. Modifier order is ctrl, alt, shift, super. For example, `"ctrl+shift+u" = "Toggle read-only pane"`. Values `ignore` and `unbound` swallow a key or pass it to the application. See [the example](config.example.toml). The palette shows standard shortcuts.
 
+For single keys, put `performable:` or `unconsumed:` before the **value**. With `"ctrl+c" = "performable:Copy selection"`, Ctrl C copies a selection when present and reaches the foreground program otherwise. Conditions are supported for selection operations, terminal title, working directory, tab movement, pane focus, zoom and equalization. With `"f6" = "unconsumed:Reload configuration"`, the foreground program also receives F6. Forwarding occurs before the action, in the original pane, and respects read-only and Vi modes.
+
 A binding can also take an argument. For example, `"f6" = "set_font_size:20"` changes the current window and `"f7" = "goto_tab:2"` selects the second tab.
 
 | Binding | Effect |
 |---|---|
 | `cursor_key:left` | Send a cursor key in the active terminal mode. Use left, right, up, down, home or end. To bind by physical position, try `"ctrl+code:keyh" = "cursor_key:left"`. |
+| `cursor_key:N,A` | Send N in normal cursor mode or A in application cursor mode. The first comma separates the two strings. |
+| `copy_title_to_clipboard` | Copy the current terminal title when set. **Copy tab title** uses the displayed label. |
+| `toggle_command_palette` | Open or close the command palette with the same shortcut. |
 | `text:hello`, `esc:b`, `csi:1~` | Send UTF-8 bytes directly, with an Escape prefix, or with an Escape and left bracket. Trusted bindings can include control characters and can execute commands. Read-only mode blocks these sends. |
 | `set_font_size:18`, `goto_tab:3` | Set 8–48 logical pixels or choose a tab numbered from 1. |
 | `set_surface_title:Tests`, `set_tab_title:Build`, `set_window_title:Project` | Rename a pane, tab or window. Supply an empty title to reset it. |
@@ -302,7 +324,7 @@ The root application handles window events, commands and desktop interaction. Th
 | ember-access | On-demand terminal text, selection and AT-SPI controls |
 | ember-text | Grapheme boundaries, presentation selectors and widths |
 | ember-color | COLR glyph outlines, palettes and rasterization |
-| ember-desktop | Desktop color preference, notification delivery and the quick terminal control socket |
+| ember-desktop | Desktop color preference, global shortcuts, notification delivery and the quick terminal control socket |
 | ember-restore | Validated session snapshots and autosave ownership |
 | ember-wallpaper | Bounded local PNG and JPEG decoding for window backgrounds |
 | ember-graphics | Kitty and Sixel decoding, animation, placement and quotas |

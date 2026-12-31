@@ -1,4 +1,4 @@
-# Linux compatibility report · Ember 0.9.0
+# Linux compatibility report · Ember 0.10.0
 
 This release was tested on Fedora 45 KDE, x86-64, two AMD GPUs with RADV, and Mesa lavapipe and SwiftShader software drivers on both display backends. The reference is Ghostty 1.4.0 for Linux. The [Ghostty feature overview](https://ghostty.org/docs/features), [key action reference](https://ghostty.org/docs/config/keybind/reference) and [shell integration guide](https://ghostty.org/docs/features/shell-integration) informed this checklist. The comparison covers practical workflows and selected protocol behaviors. It is not a full conformance test.
 
@@ -6,22 +6,24 @@ This release was tested on Fedora 45 KDE, x86-64, two AMD GPUs with RADV, and Me
 |---|---|---|
 | Desktop | Native Wayland, X11, Vulkan, DPI scaling, fullscreen, horizontal and vertical tabs, auto-hide, hover focus, program icons, windows, four split directions, resizing, window controls, live pane or tab moves, merging, terminal inspector and search | Window commands are instance-local. Wayland focus requests depend on compositor policy. |
 | Shells | Installed shell discovery, local directory inheritance, profiles, OSC 133 prompt navigation, optional automatic Bash and Zsh hooks, output selection, prompt styling and command completion alerts | Shells launched with arguments need manual hooks. No SSH terminfo installation. Prompt marks follow primary grid reflow. Applications can emit misleading markers. |
-| Keyboard | Kitty keyboard events, plain, mixed, HTML and VT clipboard formats, primary selection, Vi selection, action palette, physical keys, prefix replay, nested sticky and one-shot key tables, parameterized bindings, read-only panes and close protection | A desktop shortcut can invoke the panel. No built-in global shortcut registration. Modal tables can consume unmatched keys. User bindings and Kitty release events have only limited layout coverage. |
+| Keyboard | Kitty keyboard events, plain, mixed, HTML and VT clipboard formats, primary selection, Vi selection, action palette, physical keys, prefix replay, nested sticky and one-shot key tables, conditional bindings, key forwarding, [portal shortcuts](GUIDE.md#global-shortcuts), read-only panes and close protection | Global registration covers eight actions and requires a portal. No compositor-specific hotkey protocol or all-pane broadcast. Modal tables can consume unmatched keys. User bindings and Kitty release events have only limited layout coverage. |
 | Appearance | Searchable presets, custom colors, OpenType tags, operator ligatures, opacity, per-pane wallpaper, blink and glide, font and spacing controls, mode 2031 reports, light and dark presets via the XDG Settings portal | Window chrome stays dark. Compositor blur can be requested but the effect was unavailable for verification on this desktop. Background files support PNG and JPEG. |
 | Text | Grapheme mode 2027, presentation selectors, COLRv1 emoji, CJK and Hangul, joined words through color and selection changes, optional [bidirectional paragraphs](GUIDE.md#reading-mixed-text) | Limited visible paragraph context. Font weight and script changes can break shaping. Font fallback, unusual clusters and complex gradients need broader testing. |
-| Accessibility | AT-SPI terminal text and caret, linear selection changes, RTL character positions, tab and pane focus, Settings actions, editable search fields, command activation, image dimensions | Tested with an automated AT-SPI client. Orca and braille workflows, per-character field editing and image content descriptions remain open. |
+| Accessibility | AT-SPI terminal text and caret, linear selection changes, RTL character positions, tab and pane focus, Settings actions, editable search fields with caret and selection, command activation, image dimensions | Tested with an automated AT-SPI client. Orca and braille workflows, complex edits and image content descriptions remain open. |
 | Images | Direct Kitty transfers, frame edits, animation control and composition, Unicode placeholders, parent-relative images, Sixel, alpha blending, pane clipping, screen swaps, scrolling, image query responses and deletion | No file or shared-memory transports. Playback uses full in-memory frames and can slow down under load. Feature queries cover selected keys. Spatial deletion resolves grid parents but cannot resolve children anchored to virtual placeholders during parsing. Sixel supports non-square pixels, modes 80, 1070 and 8452, register count and geometry changes, and partial erasure with up to 128 retained regions per placement. Highly fragmented images can be discarded. |
-| Application hints | OSC 9 progress, opt-in OSC 9 and 777 alerts, opt-in OSC 7 inheritance | Alerts are rate limited with no click actions. Local directory URLs are hints and do not authenticate the sender. |
+| Application hints | OSC 9 progress, opt-in OSC 9 and 777 alerts, opt-in OSC 7 inheritance | Alert clicks need desktop action support. Rate and lifetime limits apply. Local directory URLs are hints and do not authenticate the sender. |
 | Lifecycle | Manual window and group snapshots, opt-in automatic restoration, held commands | Restores layouts, labels and local directories. Restores normal size, zoom and requested window modes. Placement is best effort on X11 and up to the compositor on Wayland. A crash can lose changes since the latest checkpoint. Active programs require a separate multiplexer for persistence. |
 | Packaging | Executable, Cargo lockfile, source, Makefile, desktop entry, icon, release checks, benchmarks and notices | No signed distro packages or updater. No Intel, NVIDIA or physical ARM GPU test yet. |
 
 ## Action comparison
 
-The [full comparison](docs/actions.md) includes all 88 names reported by Ghostty 1.4.0. There are 69 mapped operations, 11 partial matches, seven platform-specific entries and one intentionally omitted developer crash trigger. Ember lists 92 palette commands. Neither list measures feature parity. The [automated check](tools/action-check.py) compares the reference inventory and validates 80 example bindings. It cannot establish identical behavior.
+The [full comparison](docs/actions.md) includes all 88 names reported by Ghostty 1.4.0. There are 72 mapped operations, eight partial matches, seven platform-specific entries and one intentionally omitted developer crash trigger. Ember lists 92 palette commands. Neither list measures feature parity. The [automated check](tools/action-check.py) compares the reference inventory and validates 80 example bindings. It cannot establish identical behavior.
 
-The biggest differences in these actions involve clipboard formats, file lifetimes, title choice and the terminal inspector. The inspector records up to 256 control records with limited parameters and no raw key capture. The keyboard request was checked with a private KWin service double. Actual on-screen keyboard behavior on KDE and GNOME remains unverified.
+The biggest differences in these actions involve clipboard formats, file lifetimes and the terminal inspector. The inspector records up to 256 control records with limited parameters and no raw key capture. The keyboard request was checked with a private KWin service double. Actual on-screen keyboard behavior on KDE and GNOME remains unverified.
 
 Ember offers the four [image fits](https://ghostty.org/docs/config/reference#background-image) with nine positions and optional repeat. A zero timeout selects indefinite [key sequence](https://ghostty.org/docs/config/keybind/sequence) waiting. The default here is two seconds. Ember has its own TOML format. For graphics behavior see the [DEC pocket guide](https://vt100.net/dec/ek-vt3xx-hr-002.pdf#page=105) and [xterm control sequences](https://invisible-island.net/xterm/ctlseqs/ctlseqs.html).
+
+The [desktop test](tools/desktop-check.py) uses a private D-Bus service and Xvfb. It exercises partial approval, reassignment, denied registration after reload, stale-session filtering, notification clicks, dismissal and actual input to the selected PTY. It does not test a real permission prompt or a compositor granting focus. Wayland presentation uses an activation token when supplied by the desktop. A request without a token may only signal urgency.
 
 ## Guardrails and test limits
 
@@ -40,6 +42,7 @@ Run these commands from a release build on a Linux desktop. The driver check sta
 
 ```sh
 python3 tools/action-check.py --ghostty ghostty --ember target/release/ember
+python3 -IB tools/desktop-check.py target/release/ember
 python3 -IB tools/clipboard-check.py target/release/ember
 python3 -IB tools/clipboard-check.py target/release/ember "$HOME/.local/bin/zsh"
 python3 tools/driver-check.py target/release/ember --backend wayland
@@ -50,7 +53,7 @@ python3 -IB tools/layout-check.py target/release/ember
 target/release/ember --no-config -e python3 -I "$PWD/tools/animation-stress.py" "$PWD/animation-run.log"
 ```
 
-The clipboard checks need Xvfb, xprop, PyGObject, GTK 3 and dbus-run-session. Supply the actual path to a shell when testing its command markers. The private layout check needs Hack, Pillow with XCB support, libXtst and the clipboard test dependencies. On a composited X11 desktop use `python3 -IB tools/layout-check.py --x11 target/release/ember` to sample only the test window with ImageMagick and Xlib. That mode skips the mouse test. The tests assume 1× scaling. For a multi-GPU Mesa system see [DRI_PRIME](https://docs.mesa3d.org/envvars.html#envvar-DRI_PRIME) and pass `--expect-adapter` to the driver check to detect a fallback.
+The desktop and clipboard checks need Xvfb, xprop, PyGObject, GTK 3 and dbus-run-session. Supply the actual path to a shell when testing its command markers. The private layout check needs Hack, Pillow with XCB support, libXtst and the clipboard test dependencies. On a composited X11 desktop use `python3 -IB tools/layout-check.py --x11 target/release/ember` to sample only the test window with ImageMagick and Xlib. That mode skips the mouse test. The tests assume 1× scaling. For a multi-GPU Mesa system see [DRI_PRIME](https://docs.mesa3d.org/envvars.html#envvar-DRI_PRIME) and pass `--expect-adapter` to the driver check to detect a fallback.
 
 The stress test needs a fresh log path. Pass `--cycles 500` after that path for the longer test. Columns give the cycle number, resident memory in KiB after deletion and the open descriptor count. A successful run ends with `ok`.
 

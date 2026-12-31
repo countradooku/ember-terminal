@@ -98,8 +98,22 @@ def test(binary):
         ui, window = clip.isolated_window(proc)
         click("Command palette")
         prompt = wait("Command")
-        assert Atspi.EditableText.set_text_contents(prompt, "inspect vt")
+        assert Atspi.EditableText.set_text_contents(prompt, "inspec漢 vt")
         time.sleep(.3)
+        assert prompt.add_selection(6, 7)
+        time.sleep(.25)
+        selected = Atspi.Text.get_selection(prompt, 0)
+        assert (selected.start_offset, selected.end_offset) == (6, 7)
+        ui.press(window, "t")
+        assert Atspi.Text.get_text(prompt, 0, -1) == "inspect vt"
+        assert prompt.set_caret_offset(7)
+        time.sleep(.25)
+        assert prompt.get_caret_offset() == 7
+        ui.press(window, "Left")
+        ui.press(window, "Delete")
+        assert Atspi.Text.get_text(prompt, 0, -1) == "inspec vt"
+        ui.press(window, "t")
+        assert Atspi.Text.get_text(prompt, 0, -1) == "inspect vt"
         click("Inspect VT events")
         click("Cells")
         click("Close inspector")

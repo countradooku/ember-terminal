@@ -95,7 +95,17 @@ impl Ui {
                 h: bar,
             };
             if input {
-                tree.field(name, &self.query, area, self.r.cw);
+                let dx = self.r.cw * 10;
+                tree.field(
+                    name,
+                    &self.query,
+                    Rect {
+                        x: x + dx,
+                        w: (area.w - dx - self.r.cw).max(1),
+                        ..area
+                    },
+                    self.r.cw,
+                );
             } else {
                 let mut field = a::Node::new(a::Role::AlertDialog);
                 field.set_label(name);
@@ -231,7 +241,10 @@ impl Ui {
             {
                 let click = req.action == a::Action::Click;
                 let id = req.target_node;
-                if req.action == a::Action::SetValue {
+                if matches!(
+                    req.action,
+                    a::Action::SetValue | a::Action::ReplaceSelectedText
+                ) {
                     if self.editor.is_none()
                         && id == a::NodeId(6)
                         && matches!(
@@ -245,15 +258,35 @@ impl Ui {
                         )
                         && let Some(a::ActionData::Value(text)) = req.data
                     {
-                        self.query.clear();
+                        if req.action == a::Action::SetValue {
+                            self.query.clear();
+                        }
                         self.edit(&text);
                     }
                     return;
                 }
                 if req.action == a::Action::SetTextSelection {
-                    if self.editor.is_none()
-                        && self.overlay == Overlay::None
-                        && let Some(a::ActionData::SetTextSelection(selection)) = req.data
+                    if self.editor.is_some() {
+                        return;
+                    }
+                    let Some(a::ActionData::SetTextSelection(selection)) = req.data else {
+                        return;
+                    };
+                    if id == a::NodeId(6)
+                        && matches!(
+                            self.overlay,
+                            Overlay::Name
+                                | Overlay::WindowName
+                                | Overlay::PaneName
+                                | Overlay::Commands
+                                | Overlay::Find
+                                | Overlay::Overview
+                        )
+                    {
+                        if a::select_field(&mut self.query, selection) {
+                            self.window.request_redraw();
+                        }
+                    } else if self.overlay == Overlay::None
                         && let Some(pane) = self.tabs[self.tab]
                             .panes
                             .iter()

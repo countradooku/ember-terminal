@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 pub mod notify;
 pub mod quick;
+pub mod shortcuts;
 // A single optional worker for the XDG Settings portal. D-Bus round trips
 // never block PTY reads, window creation or redraws.
 use dbus::{arg::Variant, blocking::Connection, message::MatchRule};
@@ -115,6 +116,23 @@ pub fn request_keyboard() -> std::io::Result<()> {
         BUSY.store(false, Ordering::Release)
     }
     worker.map(|_| ())
+}
+
+// Pin method calls and signal matches to the same service instance. D-Bus
+// clients can also send directed signals that bypass a daemon's match rules.
+fn service_owner(bus: &Connection, service: &str) -> Result<String, dbus::Error> {
+    const DBUS: &str = "org.freedesktop.DBus";
+    let daemon = bus.with_proxy(DBUS, "/org/freedesktop/DBus", Duration::from_secs(3));
+    let owner = || -> Result<(String,), _> { daemon.method_call(DBUS, "GetNameOwner", (service,)) };
+    if let Ok((id,)) = owner() {
+        return Ok(id);
+    }
+    let _: (u32,) = daemon.method_call(DBUS, "StartServiceByName", (service, 0u32))?;
+    owner().map(|(id,)| id)
+}
+fn activation(token: &str) -> Option<String> {
+    (!token.is_empty() && token.len() <= 4096 && !token.contains(char::is_control))
+        .then(|| token.to_owned())
 }
 
 #[cfg(test)]

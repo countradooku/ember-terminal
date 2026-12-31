@@ -7,6 +7,8 @@ const MAX_DEPTH: usize = 16;
 enum Parameter<'a> {
     Send(&'static str, &'a str),
     Cursor(N),
+    CursorPair(&'a str, &'a str),
+    TerminalTitle,
     Font(f32),
     FontDelta(f32),
     Invoke(Action),
@@ -29,6 +31,8 @@ enum Parameter<'a> {
 impl<'a> Parameter<'a> {
     fn parse(value: &'a str) -> Option<Self> {
         match value {
+            "copy_title_to_clipboard" => return Some(Self::TerminalTitle),
+            "toggle_command_palette" => return Some(Self::Invoke(Action::Palette)),
             "inspector:show" => return Some(Self::Inspector(true)),
             "inspector:hide" => return Some(Self::Inspector(false)),
             "inspector:toggle" => return Some(Self::Invoke(Action::Inspect)),
@@ -123,6 +127,10 @@ impl<'a> Parameter<'a> {
                     _ => return None,
                 };
                 Self::Write(target, after)
+            }
+            "cursor_key" if arg.contains(',') => {
+                let (normal, app) = arg.split_once(',')?;
+                Self::CursorPair(normal, app)
             }
             "cursor_key" => Self::Cursor(match arg {
                 "up" => N::ArrowUp,
@@ -230,6 +238,20 @@ impl Ui {
         };
         match command {
             Send(prefix, data) => self.send(format!("{prefix}{data}").as_bytes()),
+            TerminalTitle => {
+                let title = &self.active().title;
+                if !title.is_empty() {
+                    self.store(Kind::Clipboard, title.clone())
+                }
+            }
+            CursorPair(normal, app) => {
+                let data = if self.active().mode().contains(Mode::APP_CURSOR) {
+                    app
+                } else {
+                    normal
+                };
+                self.send(data.as_bytes())
+            }
             Cursor(key) => {
                 let data =
                     input::encode(&Key::Named(key), None, Mods::empty(), self.active().mode());
@@ -304,12 +326,117 @@ impl Ui {
     }
 }
 
+fn label_action(name: &str) -> Option<Action> {
+    if name.eq_ignore_ascii_case("Command palette") {
+        return Some(Action::Palette);
+    }
+    COMMANDS
+        .iter()
+        .find(|(_, label, _)| label.eq_ignore_ascii_case(name))
+        .map(|entry| entry.0)
+}
+
+#[derive(Default)]
+struct Options {
+    performable: bool,
+    unconsumed: bool,
+}
+fn options(mut value: &str) -> (Options, &str) {
+    let mut flags = Options::default();
+    while let Some((flag, rest)) = value.split_once(':') {
+        match flag {
+            "performable" if !flags.performable => flags.performable = true,
+            "unconsumed" if !flags.unconsumed => flags.unconsumed = true,
+            _ => break,
+        }
+        value = rest;
+    }
+    (flags, value)
+}
+enum Needs {
+    Selection,
+    Title,
+    Tab,
+    Split,
+    Path,
+}
+fn condition(value: &str) -> Option<Needs> {
+    let action = match Parameter::parse(value) {
+        Some(Parameter::TerminalTitle) => return Some(Needs::Title),
+        Some(Parameter::Adjust(_) | Parameter::Write(ExportSelection, _)) => {
+            return Some(Needs::Selection);
+        }
+        Some(Parameter::Invoke(action)) => action,
+        _ => label_action(value)?,
+    };
+    Some(match action {
+        Copy | CopyAs(_) | FindSelection | ScrollSelection | ExportSelection => Needs::Selection,
+        CopyPath => Needs::Path,
+        Prev | Next | Left | Right | LastTab => Needs::Tab,
+        Focus | PreviousPane | Zoom | Equalize => Needs::Split,
+        _ => return None,
+    })
+}
+impl Ui {
+    pub(super) fn palette_key(&self, e: &KeyEvent) -> bool {
+        if self.overlay != Overlay::Commands || self.menu_name != "Command" {
+            return false;
+        }
+        let mut state = State::default();
+        match state.lookup(
+            &self.s,
+            &e.logical_key.as_ref(),
+            Some(e.physical_key),
+            self.mods,
+            Instant::now(),
+        ) {
+            Some(value) => {
+                value == "toggle_command_palette" || value.eq_ignore_ascii_case("Command palette")
+            }
+            None => {
+                self.mods == Mods::CONTROL | Mods::SHIFT
+                    && matches!(e.logical_key.as_ref(),Key::Character(c) if c.eq_ignore_ascii_case("p"))
+            }
+        }
+    }
+    pub(super) fn dispatch_binding(&mut self, raw: &str, e: &KeyEvent) {
+        let (flags, name) = options(raw);
+        let allowed = !flags.performable
+            || match condition(name) {
+                Some(Needs::Selection) => {
+                    let t = self.active().term.lock();
+                    t.selection.as_ref().and_then(|s| s.to_range(&*t)).is_some()
+                }
+                Some(Needs::Title) => !self.active().title.is_empty(),
+                Some(Needs::Tab) => self.tabs.len() > 1,
+                Some(Needs::Split) => self.tabs[self.tab].panes.len() > 1,
+                Some(Needs::Path) => self.active().cwd().is_some(),
+                None => false,
+            };
+        // Always forward to the original pane, before an action changes focus.
+        if (!allowed || flags.unconsumed)
+            && !self.active().mode().contains(Mode::VI)
+            && self.active().ended.is_none()
+        {
+            self.forward_key(e.clone())
+        }
+        if allowed {
+            if let Some(action) = label_action(name) {
+                self.action(action)
+            } else if name != "ignore" && !self.parameter(name) {
+                self.alert(format!("Unknown binding: {name}"))
+            }
+        }
+    }
+}
+
 fn has_prefix(map: &Table, prefix: &str) -> bool {
     map.range(prefix.to_owned()..)
         .next()
         .is_some_and(|(k, _)| k.starts_with(prefix))
 }
 pub(crate) fn validate_bindings(s: &Settings) -> Result<()> {
+    ember_desktop::shortcuts::validate(&s.global_shortcuts)?;
     for theme in [&s.light_theme, &s.dark_theme] {
         ensure!(
             theme.is_empty()
@@ -324,7 +451,16 @@ pub(crate) fn validate_bindings(s: &Settings) -> Result<()> {
         );
     }
     for map in std::iter::once(&s.bindings).chain(s.key_tables.values()) {
-        for (key, value) in map {
+        for (key, raw) in map {
+            let (flags, value) = options(raw);
+            if flags.performable || flags.unconsumed {
+                ensure!(
+                    !key.contains(' ')
+                        && (label_action(value).is_some() || Parameter::parse(value).is_some())
+                        && (!flags.performable || condition(value).is_some()),
+                    "Invalid binding options for {key} = {raw}"
+                );
+            }
             ensure!(
                 key.len() <= 256
                     && key
@@ -334,7 +470,7 @@ pub(crate) fn validate_bindings(s: &Settings) -> Result<()> {
                     && (actions().any(|label| label.eq_ignore_ascii_case(value))
                         || Parameter::parse(value).is_some()
                         || matches!(
-                            value.as_str(),
+                            value,
                             "ignore" | "unbound" | "end_key_sequence" | "leave" | "leave_all"
                         )
                         || value

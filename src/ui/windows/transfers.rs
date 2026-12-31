@@ -5,7 +5,7 @@ impl Ui {
     fn pane_count(&self) -> usize {
         self.tabs.iter().map(|t| t.panes.len()).sum()
     }
-    fn raise(&self) {
+    pub(super) fn raise(&self) {
         self.window.set_minimized(false);
         self.window.focus_window();
         if !self.window.has_focus() {

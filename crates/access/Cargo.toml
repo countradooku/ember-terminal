@@ -11,3 +11,4 @@ alacritty_terminal.workspace = true
 ember-layout.workspace = true
 winit.workspace = true
 ember-bidi = {path="../bidi"}
+ember-text = { path = "../text" }

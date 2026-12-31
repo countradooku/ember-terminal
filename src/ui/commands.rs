@@ -194,7 +194,7 @@ impl Ui {
                 };
                 if let Some(s) = text {
                     self.overlay = Overlay::Find;
-                    self.query = regex::escape(&s.chars().take(1024).collect::<String>());
+                    self.query = regex::escape(&s.chars().take(1024).collect::<String>()).into();
                     self.find(false, false, false);
                 }
             }

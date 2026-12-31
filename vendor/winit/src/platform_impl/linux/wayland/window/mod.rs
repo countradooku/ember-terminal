@@ -651,6 +651,15 @@ impl Window {
     }
 
     #[inline]
+    pub fn activate_with_token(&self, token: String) -> bool {
+        if let Some(activation) = self.xdg_activation.as_ref() {
+            activation.activate(token, self.surface());
+            true
+        } else {
+            false
+        }
+    }
+
     pub fn focus_window(&self) {}
 
     #[inline]

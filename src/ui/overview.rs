@@ -87,6 +87,9 @@ impl Ui {
             .collect()
     }
     pub(super) fn overview_key(&mut self, e: KeyEvent) {
+        if self.field_key(&e.logical_key.as_ref()) {
+            return;
+        }
         let matches = self.filtered();
         let grid = self.overview_grid(matches.len());
         let max = matches.len().saturating_sub(1);
@@ -120,10 +123,6 @@ impl Ui {
             Key::Named(N::End) => self.choice = max,
             Key::Named(N::PageUp) => self.choice = step(self.choice, -(grid.count as isize)),
             Key::Named(N::PageDown) => self.choice = step(self.choice, grid.count as isize),
-            Key::Named(N::Backspace) => {
-                self.query.pop();
-                self.choice = 0
-            }
             _ if !self.mods.control_key() && !self.mods.alt_key() => {
                 if let Some(text) = e.text {
                     self.edit(&text)
@@ -192,19 +191,25 @@ impl Ui {
         let edge = w - gap - (count.len() as i32 + 2) * cw;
         if edge > field + cw * 6 {
             r.rect(field, gap, edge - field, bar, PANEL);
-            let query = if self.query.is_empty() && self.preedit.is_empty() {
-                "Filter by title or program".into()
+            if self.query.is_empty() && self.preedit.is_empty() {
+                r.text(
+                    field + cw,
+                    gap + pad,
+                    "Filter by title or program",
+                    MUTED,
+                    edge - cw,
+                    false,
+                );
             } else {
-                format!("{}{}▏", self.query, self.preedit)
-            };
-            r.text(
-                field + cw,
-                gap + pad,
-                &query,
-                if self.query.is_empty() { MUTED } else { TEXT },
-                edge - cw,
-                false,
-            );
+                field::draw(
+                    r,
+                    &self.query,
+                    &self.preedit,
+                    field + cw,
+                    gap + pad,
+                    edge - cw,
+                )
+            }
             r.text(edge + 2 * cw, gap + pad, &count, MUTED, w, false);
         }
         if n == 0 {

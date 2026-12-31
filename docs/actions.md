@@ -11,13 +11,13 @@ This crosswalk covers the action names printed by Ghostty 1.4.0 on Fedora 45. Se
 | `csi` | `csi:1~` | Mapped | Prefix with CSI. |
 | `esc` | `esc:b` | Mapped | Prefix with Escape. |
 | `text` | `text:hello` | Mapped | Literal UTF-8 after TOML decoding. |
-| `cursor_key` | `cursor_key:up` | Partial | Mode-aware named directions, Home and End. No arbitrary pair of byte strings. |
+| `cursor_key` | `cursor_key:up` | Mapped | Named directions, Home and End, or a normal and application string separated by a comma. |
 | `reset` | `Reset terminal` | Mapped | Reset the focused terminal. |
 | `copy_to_clipboard` | `copy_to_clipboard:mixed` | Partial | Plain, HTML, mixed or reconstructed VT styles. See size limits in the guide. |
 | `paste_from_clipboard` | `Paste` | Mapped | Checks for multiline input. |
 | `paste_from_selection` | `Paste primary selection` | Mapped | Requires primary selection support. |
 | `copy_url_to_clipboard` | `Copy link under pointer` | Mapped | Uses the current pointer position. |
-| `copy_title_to_clipboard` | `Copy tab title` | Partial | The displayed tab label can override the title from the shell. |
+| `copy_title_to_clipboard` | `copy_title_to_clipboard` | Mapped | Copy the active pane’s nonempty terminal title. The palette also offers the displayed label. |
 | `increase_font_size` | `increase_font_size:1.5` | Mapped | Logical pixels. |
 | `decrease_font_size` | `decrease_font_size:1.5` | Mapped | Logical pixels. |
 | `reset_font_size` | `Reset font size` | Mapped | Use the configured size. |
@@ -80,7 +80,7 @@ This crosswalk covers the action names printed by Ghostty 1.4.0 on Fedora 45. Se
 | `toggle_window_float_on_top` | — | Platform | macOS reference action. |
 | `toggle_secure_input` | — | Platform | macOS reference action. |
 | `toggle_mouse_reporting` | `Toggle mouse reporting` | Mapped | Temporarily override application mouse capture. |
-| `toggle_command_palette` | `Command palette` | Partial | Open the palette. Esc closes it. |
+| `toggle_command_palette` | `toggle_command_palette` | Mapped | Repeat the shortcut to close the palette. |
 | `toggle_quick_terminal` | `Toggle quick terminal` | Mapped | Layer shell v4 or X11. Desktop shortcut registration is external. |
 | `toggle_visibility` | — | Platform | macOS reference action. |
 | `toggle_background_opacity` | `Toggle background opacity` | Mapped | Requires compositor transparency. |

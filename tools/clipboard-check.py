@@ -33,18 +33,26 @@ f12 = "clear_screen"
 "o" = "close_tab:other"
 "b" = "inspector:show"
 "h" = "inspector:hide"
+"y" = "performable:copy_to_clipboard:plain"
+"i" = "unconsumed:set_surface_title:Demo"
+"u" = "cursor_key:N,A"
+"j" = "toggle_command_palette"
+"l" = "copy_title_to_clipboard"
 """
 
 
 def child():
     import tty
     tty.setraw(0)
+    os.write(1,b"\033]2;Probe title\007")
     os.write(1, b"\033[?2004h\033[1;38;2;17;34;51m<mark>&\033[0m \033[8msecret\033[0m"
                 b"\r\nneedle1\r\nneedle2\r\n")
     data = b""
     while len(data) < 4096:
         data += os.read(0, 512)
         (Path.home() / "paste").write_bytes(data)
+        if data.endswith(b"N"):
+            os.write(1,b"\033[?1h")
 
 
 def isolated_window(proc):
@@ -166,6 +174,12 @@ def test(binary, shell=None):
 
         press("w", "Escape")
         assert (Path.home() / "paste").read_bytes() == pasted + b"w"
+        press("y","i","l")
+        assert clipboard.wait_for_text()=="Probe title"
+        press("u","u","j","j","z")
+        keys(1)
+        press("y")
+        assert (Path.home() / "paste").read_bytes()==pasted+b"wyiNAz"
         press("b", "b", "h", "h", "k")
         end = time.monotonic() + 2
         while not keyboard and time.monotonic() < end:

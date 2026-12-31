@@ -70,6 +70,12 @@ palette = [
 "Clean Bash" = ["/bin/bash", "--noprofile", "--norc", "-i"]
 "Process monitor" = ["top"]
 
+[global_shortcuts]
+# Optional. Your desktop may ask permission and choose a different shortcut.
+# toggle_quick_terminal = "LOGO+grave"
+# new_window = "CTRL+ALT+Return"
+# activate = "LOGO+F10"
+
 [bindings]
 # Lowercase chords use ctrl, alt, shift, super in that order, then a key.
 # "ctrl+shift+u" = "Toggle read-only pane"

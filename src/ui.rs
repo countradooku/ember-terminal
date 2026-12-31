@@ -2,6 +2,7 @@ mod access;
 mod clipboard;
 mod commands;
 mod completion;
+mod field;
 use clipboard::AfterExport;
 use ember_config::CopyFormat;
 mod icons;
@@ -320,7 +321,7 @@ pub struct Ui {
     mode_on_map: Option<(bool, bool)>,
     focused: bool,
     overlay: Overlay,
-    query: String,
+    query: ember_text::field::Field,
     pending_paste: Option<(u64, Vec<u8>)>,
     choice: usize,
     menu: Vec<Entry>,
@@ -407,7 +408,7 @@ impl Ui {
             clipboard: None,
             focused: window_focused,
             overlay: Overlay::None,
-            query: String::new(),
+            query: Default::default(),
             pending_paste: None,
             choice: 0,
             menu: vec![],
@@ -799,7 +800,7 @@ impl Ui {
             }
             Event::Progress(..) => {}
             Event::Notification(title, body) if self.s.desktop_notifications => {
-                ember_desktop::notify::send(&title, &body);
+                ember_desktop::notify::send(p.id, &title, &body);
                 p.bell = !active || !self.focused;
             }
             Event::Bell => {
@@ -903,15 +904,15 @@ impl Ui {
             }
             RenameWindow => {
                 self.overlay = Overlay::WindowName;
-                self.query = self.window_label.clone()
+                self.query = self.window_label.clone().into()
             }
             RenamePane => {
                 self.overlay = Overlay::PaneName;
-                self.query = self.active().label.clone()
+                self.query = self.active().label.clone().into()
             }
             Rename => {
                 self.overlay = Overlay::Name;
-                self.query = self.tabs[self.tab].label.clone()
+                self.query = self.tabs[self.tab].label.clone().into()
             }
             Keyboard => {
                 self.window.set_ime_allowed(false);
@@ -1135,11 +1136,7 @@ impl Ui {
         }
     }
     fn edit(&mut self, s: &str) {
-        self.query.extend(
-            s.chars()
-                .filter(|c| !c.is_control())
-                .take(256usize.saturating_sub(self.query.chars().count())),
-        );
+        self.query.replace(s);
         self.choice = 0;
         if self.overlay == Overlay::Find {
             self.find(false, false, true)
@@ -1239,6 +1236,11 @@ impl Ui {
             Key::Character(s) => s.to_ascii_lowercase(),
             _ => String::new(),
         };
+        if self.palette_key(&e) {
+            self.overlay = Overlay::None;
+            self.window.request_redraw();
+            return;
+        }
         if self.overlay == Overlay::Find && self.search_shortcut(&e) {
             self.window.request_redraw();
             return;
@@ -1309,16 +1311,13 @@ impl Ui {
                         | Overlay::ConfirmLocked(..)
                         | Overlay::ConfirmPaste
                 ) => {}
-                Key::Named(N::Backspace) => {
-                    self.query.pop();
-                    self.edit("")
-                }
+                _ if self.field_key(&key) => {}
                 Key::Named(N::ArrowUp) => self.choice = self.choice.saturating_sub(1),
                 Key::Named(N::ArrowDown) => {
                     self.choice = (self.choice + 1)
                         .min(matches(&self.menu, &self.query).len().saturating_sub(1))
                 }
-                _ if ctrl && c == "v" => self.paste(Kind::Clipboard),
+
                 _ if ctrl && c == "c" && self.overlay == Overlay::Find => self.action(Copy),
                 _ if !ctrl && !alt => {
                     if let Some(s) = e.text {
@@ -1335,16 +1334,7 @@ impl Ui {
             self.window.request_redraw()
         }
         if let Some(name) = binding.as_ref().filter(|s| *s != "unbound") {
-            if let Some(&(a, _, _)) = COMMANDS
-                .iter()
-                .find(|(_, label, _)| label.eq_ignore_ascii_case(name))
-            {
-                self.action(a)
-            } else if name.eq_ignore_ascii_case("Command palette") {
-                self.action(Palette)
-            } else if name != "ignore" && !self.parameter(name) {
-                self.alert(format!("Unknown binding: {name}"))
-            }
+            self.dispatch_binding(name, &e);
             return;
         }
         if binding.is_none() {
@@ -1456,6 +1446,10 @@ impl Ui {
             }
             return;
         }
+        self.forward_key(e);
+    }
+    fn forward_key(&mut self, e: KeyEvent) {
+        let key = e.logical_key.as_ref();
         let mode = self.active().mode();
         let physical = e.physical_key;
         let modifier = matches!(key, Key::Named(N::Control | N::Alt | N::Super | N::Shift));
@@ -2469,13 +2463,13 @@ impl Ui {
                     ""
                 };
                 let right = left + pw - (status.chars().count() as i32 + 1) * cw;
-                r.text(
+                field::draw(
+                    r,
+                    &self.query,
+                    &self.preedit,
                     left + 10 * cw,
                     top + pad,
-                    &format!("{}{}▏", self.query, self.preedit),
-                    TEXT,
                     right,
-                    false,
                 );
                 r.text(right, top + pad, status, MUTED, left + pw, false);
             }
