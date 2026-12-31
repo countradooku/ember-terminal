@@ -61,7 +61,7 @@
         const rect=link.getBoundingClientRect();
         if(rect.top<96 || rect.bottom>innerHeight-35)nav.scrollTop=link.offsetTop-nav.clientHeight/2;
       }
-      if(target && target!==active && active.contains(target))target.scrollIntoView();
+      if(target && target!==active && active.contains(target))target.scrollIntoView({block:'start'});
       else window.scrollTo(0,0);
     }
     window.addEventListener('hashchange',route);
@@ -97,9 +97,12 @@
         else if(lower.includes(token))rank++;
         else return null;
       }
+      const topic=title.split(' · ')[0];
+      if(q && topic===q)rank+=30;
+      else if(q && topic.includes(q))rank+=15;
       const hit=lower.indexOf(q);
       const start=Math.max(0,(hit>=0?hit:lower.indexOf(terms[0]))-42);
-      return {id,name,rank:rank+(hit>=0?2:0),summary:(start?'…':'')+body.slice(start,start+135)+'…'};
+      return {id,name,rank:rank+(hit>=0?2:0)-(id.includes('--')?1:0),summary:(start?'…':'')+body.slice(start,start+135)+'…'};
     }).filter(Boolean).sort((a,b)=>b.rank-a.rank);
     for(const row of rows.slice(0,12)){
       const a=document.createElement('a'), small=document.createElement('small');

@@ -132,7 +132,11 @@ for i, (group, key, title, src, body) in enumerate(pages):
 
     content = re.sub(r"<(h[234])>(.*?)</\1>", heading, content)
     content = content.replace("<table>", '<div class="table" tabindex="0"><table>').replace("</table>", "</table></div>")
-    index.append([key, title, text(content)])
+    # A query for a subsection such as Sixel should go directly to that heading.
+    subsections = re.split(r'<h[234] id="([^"]+)">(.*?)</h[234]>', content)
+    index.append([key, title, text(subsections[0])])
+    for anchor, label, section in zip(subsections[1::3], subsections[2::3], subsections[3::3]):
+        index.append([anchor, text(label) + " · " + title, text(section)])
     steps = []
     for k, label in [(i-1, "Previous"), (i+1, "Next")]:
         if 0 <= k < len(pages):
