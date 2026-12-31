@@ -1164,9 +1164,13 @@ impl<T: EventListener> Handler for Term<T> {
         self.event_proxy.send_event(Event::PtyWrite(reply));
     }
     fn images_enabled(&self)->bool { !self.graphics.disabled }
+    fn kitty_part(&mut self,first:bool,bytes:&[u8])->bool {
+        self.graphics.kitty_part(first,bytes)
+    }
+    fn abort_kitty(&mut self) {self.graphics.abort_kitty()}
     fn image(&mut self,kind:u8,bytes:&[u8]){
         let c=self.grid.cursor.point;
-        if kind != 0 {
+        if !matches!(kind,0|3) {
             self.graphics.background_override = self.colors[NamedColor::Background]
                 .map(|rgb| u32::from_be_bytes([0, rgb.r, rgb.g, rgb.b]));
         }

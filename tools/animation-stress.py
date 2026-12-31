@@ -26,7 +26,8 @@ def command(keys, payload=b"", expected=b"OK"):
         if not select.select([0], [], [], 3)[0]:
             raise TimeoutError(keys)
         reply += os.read(0, 256)
-    if not reply.startswith(b"\033_Gi=183;" + expected):
+    prefix = b"\033_Gi=183"
+    if not reply.startswith(prefix) or not reply.partition(b";")[2].startswith(expected):
         raise RuntimeError(keys, reply)
 
 
@@ -56,7 +57,7 @@ if __name__ == "__main__":
                 for payload in colors[1:]:
                     command(b"a=f,s=256,v=256,f=24,z=12,o=z", payload)
                 command(b"a=f,s=256,v=256,f=24,o=z", colors[0], b"ENOSPC")
-                command(b"a=a,s=3,c=1,r=1,z=12")
+                command(b"a=a,s=3,c=1,r=1,z=12", expected=None)
                 time.sleep(.095)
                 command(b"a=d,d=I", expected=None)
                 command(b"a=a,s=1", expected=b"ENOENT")

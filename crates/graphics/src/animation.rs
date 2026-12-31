@@ -258,7 +258,7 @@ impl Store {
         next
     }
     pub(super) fn animate(&mut self, p: &mut Params, data: Option<Arc<Image>>) -> Effect {
-        let space = (32 * 1024 * 1024usize).saturating_sub(self.usage().1);
+        let space = self.budget().saturating_sub(self.usage().1);
         let Some(pic) = self.images.iter_mut().rev().find(|pic| {
             if p.number != 0 {
                 pic.number == p.number
@@ -269,6 +269,9 @@ impl Store {
             return p.reply(MISSING);
         };
         p.id = pic.id;
+        if pic.current().indexed || data.as_ref().is_some_and(|im| im.indexed) {
+            return p.reply("ENOTSUP:indexed animation");
+        }
         let key = pic.current().key;
         let result = match data {
             Some(image) => pic.upload(p, image, space),
@@ -278,7 +281,18 @@ impl Store {
         if key != pic.current().key {
             pic.refresh(&mut self.placements)
         }
-        p.reply(result.err().unwrap_or("OK"))
+        if let Err(error) = result {
+            return p.reply(error);
+        }
+        // Successful playback controls are silent. Frame uploads and edits
+        // identify the resulting frame so clients can address it later.
+        if p.action == b'a' {
+            return Effect::default();
+        }
+        if p.action == b'f' && p.rows == 0 {
+            p.rows = pic.frames.len() as u32;
+        }
+        p.reply("OK")
     }
     pub(super) fn delete_frame(&mut self, id: u32, n: u32, free: bool) {
         let Some(i) = self.images.iter().position(|v| v.id == id) else {
@@ -317,7 +331,7 @@ mod tests {
     }
     fn setup() -> Graphics {
         let mut g = Graphics::default();
-        assert!(cmd(&mut g, "Ga=T,i=1,I=12,s=2,v=1,f=24;/wAAAP8A").contains("OK"));
+        assert!(cmd(&mut g, "Ga=T,I=12,s=2,v=1,f=24;/wAAAP8A").contains("OK"));
         g
     }
     fn pixels(g: &Graphics) -> &[u8] {
@@ -327,11 +341,11 @@ mod tests {
     fn delta_alpha_chunks_and_edit() {
         let mut g = setup();
         assert_eq!(cmd(&mut g, "Ga=f,I=12,c=1,x=1,s=1,v=1,m=1;AAD/"), "");
-        assert!(cmd(&mut g, "Ga=f,m=0;gA==").contains("i=1,I=12;OK"));
+        assert!(cmd(&mut g, "Ga=f,m=0;gA==").contains("i=1,I=12,r=2;OK"));
         assert_eq!(g.active.usage(), (1, 16));
-        cmd(&mut g, "Ga=a,i=1,c=2");
+        assert_eq!(cmd(&mut g, "Ga=a,i=1,c=2"), "");
         assert_eq!(pixels(&g), [255, 0, 0, 255, 0, 127, 128, 255]);
-        cmd(&mut g, "Ga=f,i=1,r=2,s=1,v=1,X=1;AAAAAA==");
+        assert!(cmd(&mut g, "Ga=f,i=1,r=2,s=1,v=1,X=1;AAAAAA==").contains("i=1,r=2;OK"));
         assert_eq!(&pixels(&g)[..4], [0; 4]);
         cmd(&mut g, "Ga=a,i=1,c=1");
         assert_eq!(&pixels(&g)[..4], [255, 0, 0, 255]);

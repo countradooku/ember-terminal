@@ -627,3 +627,56 @@ fn command_end_preserves_the_final_cell_at_wrap_boundaries() {
         }
     }
 }
+
+#[test]
+fn large_kitty_packets_stream_cancel_and_resume() {
+    for step in [1, 3, 7, 8191, 8192, 8193, 65536] {
+        let mut t = term(30, 5);
+        let mut p: Processor = Processor::new();
+        let data = "AQID".repeat(64 * 128);
+        let header = "\x1b_Ga=T,i=31,s=64,v=128,f=24,C=1;";
+        let aborted = format!("{header}{data}\x18");
+        for part in aborted.as_bytes().chunks(step) {
+            p.advance(&mut t, part);
+        }
+        assert_eq!(t.graphics.active.usage(), (0, 0));
+        let packet = format!("{header}{data}\x1b\\");
+        for part in packet.as_bytes().chunks(step) {
+            p.advance(&mut t, part);
+        }
+        let img = &t.graphics.active.placements[0].image;
+        assert_eq!(img.rgba, [1, 2, 3, 255].repeat(64 * 128));
+        let packet =
+            format!("\x1b_Ga=T,i=32,s=128,v=128,f=24,C=1,m=1;{data}\x1b\\\x1b_Gm=0;{data}\x1b\\");
+        for part in packet.as_bytes().chunks(step) {
+            p.advance(&mut t, part);
+        }
+        assert_eq!(t.graphics.active.usage(), (2, 3 * 64 * 128 * 4));
+        p.advance(&mut t, b"\x1b_Ga=T,i=33,s=1,v=1,f=32,C=1;AQIDBA\x1b\\");
+        assert_eq!(
+            t.graphics.active.placements.last().unwrap().image.rgba,
+            [1, 2, 3, 4]
+        );
+    }
+}
+
+#[test]
+#[ignore = "throughput experiment"]
+fn kitty_throughput() {
+    let mut t = term(80, 24);
+    let mut p: Processor = Processor::new();
+    let data = "AQIDBAUGBwgJCgsM".repeat(65536);
+    let packet = format!("\x1b_Ga=T,i=21,f=32,s=512,v=384,C=1,q=2;{data}\x1b\\");
+    p.advance(&mut t, packet.as_bytes());
+    assert_eq!(t.graphics.active.usage(), (1, 786432));
+    for _ in 0..3 {
+        let now = std::time::Instant::now();
+        for _ in 0..96 {
+            p.advance(&mut t, std::hint::black_box(packet.as_bytes()));
+        }
+        println!(
+            "Kitty Base64 parser {:.2} MiB/s",
+            96. / now.elapsed().as_secs_f64()
+        );
+    }
+}

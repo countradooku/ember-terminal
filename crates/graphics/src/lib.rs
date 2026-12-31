@@ -1,7 +1,7 @@
 #![forbid(unsafe_code)]
-//! In-memory image transports only. A PTY can never name a file or shared memory object.
+//! Bounded graphics with direct uploads by default and opt-in local transports.
 use anyhow::{Result, bail, ensure};
-use base64::{Engine, engine::general_purpose::STANDARD};
+use base64_simd::{STANDARD, STANDARD_NO_PAD};
 use std::{
     io::{Cursor, Read},
     sync::{
@@ -11,6 +11,7 @@ use std::{
 };
 mod animation;
 mod erase;
+mod local;
 use animation::Picture;
 mod placeholder;
 mod sixel;
@@ -33,13 +34,38 @@ impl Drop for Upload {
 }
 impl Upload {
     fn append(&mut self, payload: &[u8]) -> bool {
-        if payload.len() > 8192
-            || STANDARD.decode_vec(payload, &mut self.data).is_err()
-            || self.data.len() > MAX_DATA
-        {
+        if payload.len() > 8192 {
             return false;
         }
-        let additional = self.data.capacity().saturating_sub(self.charged);
+        let decoder = if payload.len().is_multiple_of(4) {
+            &STANDARD
+        } else {
+            &STANDARD_NO_PAD
+        };
+        let Ok(add) = decoder.decoded_length(payload) else {
+            return false;
+        };
+        let size = self.data.len() + add;
+        if size > MAX_DATA {
+            return false;
+        }
+        if size > self.data.capacity() {
+            // Charge the next allocation before growing the vector. Bounded
+            // geometric growth also avoids reallocating for every APC fragment.
+            let capacity = size.next_power_of_two();
+            if !self.charge(capacity)
+                || self
+                    .data
+                    .try_reserve_exact(capacity - self.data.len())
+                    .is_err()
+            {
+                return false;
+            }
+        }
+        decoder.decode_append(payload, &mut self.data).is_ok()
+    }
+    fn charge(&mut self, capacity: usize) -> bool {
+        let additional = capacity.saturating_sub(self.charged);
         if IN_FLIGHT
             .try_update(Ordering::Relaxed, Ordering::Relaxed, |n| {
                 (n + additional <= 64 * 1024 * 1024).then_some(n + additional)
@@ -60,6 +86,8 @@ pub struct Image {
     pub width: u32,
     pub height: u32,
     pub rgba: Vec<u8>,
+    /// For indexed Kitty images the first byte is a live palette index.
+    pub indexed: bool,
 }
 impl Drop for Image {
     fn drop(&mut self) {
@@ -75,6 +103,9 @@ fn pixels(w: u32, h: u32) -> Result<usize> {
 }
 impl Image {
     fn new(w: u32, h: u32, rgba: Vec<u8>) -> Result<Arc<Self>> {
+        Self::with_format(w, h, rgba, false)
+    }
+    fn with_format(w: u32, h: u32, rgba: Vec<u8>, indexed: bool) -> Result<Arc<Self>> {
         ensure!(pixels(w, h)? * 4 == rgba.len(), "bad image");
         let rgba = rgba.into_boxed_slice().into_vec();
         ensure!(
@@ -90,6 +121,7 @@ impl Image {
             width: w,
             height: h,
             rgba,
+            indexed,
         }))
     }
 }
@@ -154,6 +186,7 @@ pub struct Effect {
 }
 #[derive(Debug, Default)]
 pub struct Store {
+    limit: Option<usize>,
     pub placements: Vec<Placement>,
     images: Vec<Picture>,
     upload: Option<(Params, Upload)>,
@@ -168,11 +201,15 @@ pub struct Graphics {
     pub background: u32,
     pub background_override: Option<u32>,
     sixel: sixel::Modes,
+    local: local::Local,
 }
 #[derive(Debug, Default)]
 struct Params {
     sixel: Option<[u16; 2]>,
     action: u8,
+    medium: u8,
+    size: u32,
+    offset: u32,
     delete: u8,
     id: u32,
     number: u32,
@@ -202,9 +239,17 @@ struct Params {
     unsupported: bool,
 }
 impl Params {
+    fn packet(raw: &[u8]) -> Option<(Self, &[u8])> {
+        let mut parts = raw.strip_prefix(b"G")?.splitn(2, |&c| c == b';');
+        Some((
+            Self::parse(parts.next()?).ok()?,
+            parts.next().unwrap_or_default(),
+        ))
+    }
     fn parse(header: &[u8]) -> Result<Self> {
         let mut p = Self {
             action: b't',
+            medium: b'd',
             delete: b'a',
             format: 32,
             ..Default::default()
@@ -219,7 +264,10 @@ impl Params {
             match k {
                 "a" => p.action = v.as_bytes()[0],
                 "d" => p.delete = v.as_bytes()[0],
-                "t" => p.unsupported |= v != "d",
+                "t" => {
+                    p.unsupported |= !matches!(v, "d" | "s" | "f" | "t");
+                    p.medium = v.as_bytes()[0]
+                }
                 "s" => p.w = n()?,
                 "v" => p.h = n()?,
                 "i" => p.id = n()?,
@@ -248,13 +296,14 @@ impl Params {
                 "H" => p.horizontal = v.parse()?,
                 "V" => p.vertical = v.parse()?,
                 "e" => p.feature = Some(v.as_bytes()[0]),
-                "O" => p.unsupported |= n()? != 0,
+                "O" => p.offset = n()?,
+                "S" => p.size = n()?,
                 _ => {}
             }
         }
         Ok(p)
     }
-    fn feature_reply(&self, feature: u8) -> Effect {
+    fn feature_reply(&self, feature: u8, local: &local::Local) -> Effect {
         if self.action != b'q' || self.id == 0 || self.quiet > 0 {
             return Effect::default();
         }
@@ -284,13 +333,71 @@ impl Params {
                     keys += &format!(",V={}", self.vertical)
                 }
             }
-            if matches!(feature, b'T' | b't' | b'f') {
-                if matches!(self.format, 24 | 100) {
+            if matches!(feature, b'T' | b't' | b'f' | b'q') {
+                if local.allows(self.medium) {
+                    keys += &format!(",t={}", self.medium as char);
+                    if self.size != 0 {
+                        keys += &format!(",S={}", self.size)
+                    }
+                    if self.offset != 0 {
+                        keys += &format!(",O={}", self.offset)
+                    }
+                }
+                if matches!(self.format, 24 | 100)
+                    || feature != b'f' && matches!(self.format, 8 | 16)
+                {
                     keys += &format!(",f={}", self.format)
                 }
                 if self.zip {
                     keys += ",o=z"
                 }
+            }
+            // A feature query describes support, never a request to change state.
+            let mut add = |k: char, v: i64| {
+                if v != 0 {
+                    keys += &format!(",{k}={v}")
+                }
+            };
+            if matches!(feature, b'T' | b't' | b'q' | b'f' | b'a') {
+                if feature != b'a' || self.w <= 3 {
+                    add('s', self.w.into())
+                }
+                add('v', self.h.into())
+            }
+            if matches!(feature, b'T' | b'p' | b'd') {
+                add('p', self.placement.into())
+            }
+            if matches!(feature, b'T' | b'p' | b'f' | b'c' | b'd') {
+                add('x', self.x.into());
+                add('y', self.y.into())
+            }
+            if matches!(feature, b'T' | b'p' | b'c') {
+                add('w', self.width.into());
+                add('h', self.height.into())
+            }
+            if matches!(feature, b'T' | b'p' | b'f' | b'a' | b'c') {
+                add('c', self.cols.into());
+                add('r', self.rows.into())
+            } else if feature == b'd' && self.delete.eq_ignore_ascii_case(&b'f') {
+                add('r', self.rows.into())
+            }
+            if matches!(feature, b'T' | b'p' | b'f' | b'c') {
+                if feature != b'f' || self.dx == 1 {
+                    add('X', self.dx.into())
+                }
+                add('Y', self.dy.into())
+            }
+            if matches!(feature, b'T' | b'p' | b'a' | b'f' | b'd') {
+                add('z', self.z.into())
+            }
+            if feature == b'c' && self.stay {
+                keys += ",C=1"
+            }
+            if feature == b'd'
+                && self.delete != b'a'
+                && b"AiInNcCpPqQxXyYzZrRfF".contains(&self.delete)
+            {
+                keys += &format!(",d={}", self.delete as char)
             }
         }
         Effect {
@@ -313,6 +420,9 @@ impl Params {
         }
         if self.placement != 0 {
             keys += &format!(",p={}", self.placement)
+        }
+        if self.action == b'f' && status == "OK" && self.rows != 0 {
+            keys += &format!(",r={}", self.rows)
         }
         out.reply = Some(format!("\x1b_G{keys};{status}\x1b\\"));
         out
@@ -345,7 +455,10 @@ impl Params {
             data.truncate(frame.buffer_size());
             (frame.width, frame.height, frame.color_type.samples())
         } else {
-            ensure!(matches!(self.format, 24 | 32), "unsupported format");
+            ensure!(
+                matches!(self.format, 8 | 16 | 24 | 32),
+                "unsupported format"
+            );
             (self.w, self.h, (self.format / 8) as usize)
         };
         let n = pixels(w, h)?;
@@ -364,10 +477,19 @@ impl Params {
             }
             out
         };
-        Image::new(w, h, rgba)
+        Image::with_format(w, h, rgba, matches!(self.format, 8 | 16))
     }
 }
 impl Store {
+    fn continuation(&mut self, p: Params) -> (Params, Upload) {
+        if let Some((mut header, body)) = self.upload.take() {
+            header.more = p.more;
+            header.unsupported |= p.unsupported || p.medium != b'd' || p.offset != 0;
+            (header, body)
+        } else {
+            (p, Upload::default())
+        }
+    }
     pub fn usage(&self) -> (usize, usize) {
         let mut n = self.images.len();
         let mut bytes = self.images.iter().map(Picture::bytes).sum::<usize>();
@@ -635,9 +757,18 @@ impl Store {
         self.make_room(image.rgba.len());
         self.images.push(Picture::new(p, image))
     }
+    fn budget(&self) -> usize {
+        self.limit.unwrap_or(32 * 1024 * 1024)
+    }
+    fn clear_images(&mut self) {
+        *self = Self {
+            limit: self.limit,
+            ..Default::default()
+        }
+    }
     fn make_room(&mut self, incoming: usize) {
         let (mut count, mut bytes) = self.usage();
-        while count >= 128 || bytes + incoming > 32 * 1024 * 1024 {
+        while count + usize::from(incoming != 0) > 128 || bytes + incoming > self.budget() {
             let unplaced = self
                 .images
                 .iter()
@@ -740,6 +871,28 @@ impl Graphics {
         }
         true
     }
+    pub fn configure_images(
+        &mut self,
+        cw: u16,
+        ch: u16,
+        enabled: bool,
+        mib: u8,
+        temporary: bool,
+        directory: &str,
+    ) {
+        self.configure(cw, ch, enabled && mib != 0);
+        self.local.temporary = temporary;
+        if self.local.directory != std::path::Path::new(directory) {
+            self.local.directory = directory.into();
+        }
+        let limit = usize::from(mib.min(96)) * 1024 * 1024;
+        for store in [&mut self.active, &mut self.inactive] {
+            if store.limit != Some(limit) {
+                store.limit = Some(limit);
+                store.make_room(0);
+            }
+        }
+    }
     pub fn configure(&mut self, cw: u16, ch: u16, enabled: bool) {
         self.cell = (cw, ch);
         self.disabled = !enabled;
@@ -750,16 +903,47 @@ impl Graphics {
     pub fn reset(&mut self) {
         self.sixel = Default::default();
         self.background_override = None;
-        self.active = Store::default();
-        self.inactive = Store::default()
+        self.active.clear_images();
+        self.inactive.clear_images()
     }
     pub fn swap(&mut self, entering: bool) {
         std::mem::swap(&mut self.active, &mut self.inactive);
         if entering {
-            self.active = Store::default()
+            self.active.clear_images()
         } else {
-            self.inactive = Store::default()
+            self.inactive.clear_images()
         }
+    }
+    pub fn abort_kitty(&mut self) {
+        self.active.upload = None;
+    }
+    pub fn kitty_part(&mut self, first: bool, raw: &[u8]) -> bool {
+        if self.disabled {
+            return false;
+        }
+        let s = &mut self.active;
+        let payload = if first {
+            let Some((p, data)) = Params::packet(raw) else {
+                return false;
+            };
+            let (p, body) = s.continuation(p);
+            if p.unsupported
+                || p.medium != b'd'
+                || p.offset != 0
+                || p.feature.is_some()
+                || !matches!(p.action, b'q' | b'T' | b't' | b'f')
+            {
+                return false;
+            }
+            s.upload = Some((p, body));
+            data
+        } else {
+            raw
+        };
+        !payload.ends_with(b"=")
+            && s.upload
+                .as_mut()
+                .is_some_and(|(_, body)| body.append(payload))
     }
     pub fn process(&mut self, kind: u8, raw: &[u8], at: (i32, i32)) -> Effect {
         if self.disabled {
@@ -771,7 +955,7 @@ impl Graphics {
             self.cell
         };
         let s = &mut self.active;
-        if kind != 0 {
+        if !matches!(kind, 0 | 3) {
             let bg = self.background_override.unwrap_or(self.background);
             let Ok((image, display)) = self.sixel.decode(raw, kind, bg) else {
                 return Effect::default();
@@ -784,6 +968,9 @@ impl Graphics {
                 ..Default::default()
             };
             let at = if self.sixel.display { (0, 0) } else { at };
+            if image.rgba.len() > s.budget() {
+                return Effect::default();
+            }
             s.make_room(image.rgba.len());
             let mut effect = s.place(&p, image, at, cell).unwrap_or_default();
             if !self.sixel.right {
@@ -791,28 +978,36 @@ impl Graphics {
             }
             return effect;
         }
-        let Some(raw) = raw.strip_prefix(b"G") else {
-            return Effect::default();
+        let (mut p, mut bytes, payload) = if kind == 3 {
+            let Some((p, bytes)) = s.upload.take() else {
+                return Effect::default();
+            };
+            (p, bytes, raw)
+        } else {
+            let Some((p, payload)) = Params::packet(raw) else {
+                s.upload = None;
+                return Effect::default();
+            };
+            if p.id != 0 && p.number != 0 {
+                return p.reply("EINVAL:use either i or I");
+            }
+            if let Some(feature) = p.feature {
+                return p.feature_reply(feature, &self.local);
+            }
+            if p.action == b'd' {
+                s.remove(&p, at);
+                return Effect::default();
+            }
+            let (p, bytes) = s.continuation(p);
+            (p, bytes, payload)
         };
-        let mut parts = raw.splitn(2, |&c| c == b';');
-        let Ok(mut p) = Params::parse(parts.next().unwrap_or_default()) else {
-            s.upload = None;
-            return Effect::default();
-        };
-        if let Some(feature) = p.feature {
-            return p.feature_reply(feature);
+        if p.id != 0 && p.number != 0 {
+            return p.reply("EINVAL:use either i or I");
         }
-        let payload = parts.next().unwrap_or_default();
-        if p.action == b'd' {
-            s.remove(&p, at);
-            return Effect::default();
-        }
-        let mut bytes = Upload::default();
-        if let Some((mut header, body)) = s.upload.take() {
-            header.more = p.more;
-            header.unsupported |= p.unsupported;
-            p = header;
-            bytes = body;
+        if p.medium != b'd' && (p.more || !matches!(p.action, b'q' | b'T' | b't' | b'f'))
+            || p.medium == b'd' && p.offset != 0
+        {
+            p.unsupported = true;
         }
         if p.unsupported || !matches!(p.action, b'q' | b'p' | b'T' | b't' | b'f' | b'a' | b'c') {
             return p.reply("ENOTSUP:unsupported graphics option");
@@ -842,9 +1037,20 @@ impl Graphics {
             s.upload = Some((p, bytes));
             return Effect::default();
         }
-        let Ok(image) = p.decode(std::mem::take(&mut bytes.data)) else {
-            return p.reply("EINVAL:invalid or oversized image");
+        let image = if p.medium != b'd' {
+            let Ok(image) = self.local.decode(&p, &mut bytes) else {
+                return p.reply(local::ERROR);
+            };
+            image
+        } else {
+            let Ok(image) = p.decode(std::mem::take(&mut bytes.data)) else {
+                return p.reply("EINVAL:invalid or oversized image");
+            };
+            image
         };
+        if image.rgba.len() > s.budget() {
+            return p.reply("ENOSPC:image storage limit");
+        }
         if p.action == b'f' {
             return s.animate(&mut p, Some(image));
         }
@@ -951,7 +1157,7 @@ mod tests {
         let mut z = flate2::write::ZlibEncoder::new(Vec::new(), Default::default());
         z.write_all(&[40, 50, 60]).unwrap();
         for (header, bytes) in [("f=100", png), ("f=24,s=1,v=1,o=z", z.finish().unwrap())] {
-            let seq = format!("Ga=T,i=4,{header};{}", STANDARD.encode(bytes));
+            let seq = format!("Ga=T,i=4,{header};{}", STANDARD.encode_to_string(bytes));
             assert!(
                 g.process(0, seq.as_bytes(), (0, 0))
                     .reply
@@ -960,5 +1166,87 @@ mod tests {
             );
             assert_eq!(g.active.placements[0].image.rgba, [40, 50, 60, 255]);
         }
+    }
+}
+
+#[cfg(test)]
+mod transport_tests {
+    use super::*;
+    fn send(g: &mut Graphics, s: &str) -> String {
+        g.process(0, s.as_bytes(), (0, 0)).reply.unwrap_or_default()
+    }
+
+    #[test]
+    fn feature_probes_for_transport_animation_and_indexed_colors() {
+        let mut g = Graphics::default();
+        assert_eq!(
+            send(&mut g, "Ga=q,i=1,e=T,t=s,f=8,C=1,U=1"),
+            "\x1b_Gi=1,e=T,C=1,U=1,f=8;OK\x1b\\"
+        );
+        g.configure_images(8, 16, true, 32, true, "");
+        assert_eq!(
+            send(&mut g, "Ga=q,i=2,e=f,t=s,r=1,X=1"),
+            "\x1b_Gi=2,e=f,t=s,r=1,X=1;OK\x1b\\"
+        );
+        assert_eq!(
+            send(&mut g, "Ga=q,i=3,e=c,c=2,r=1,C=1"),
+            "\x1b_Gi=3,e=c,c=2,r=1,C=1;OK\x1b\\"
+        );
+        assert!(send(&mut g, "Ga=q,i=4,e=T,t=f").contains("e=T;OK"));
+        assert!(send(&mut g, "Ga=q,i=4,e=a,s=3,v=1").contains("e=a,s=3,v=1"));
+        assert!(g.active.images.is_empty());
+    }
+    #[test]
+    fn indexed_formats_preserve_indices_and_alpha() {
+        let mut g = Graphics::default();
+        for (f, data, a) in [(8, "+A", 255), (16, "+IA", 128)] {
+            assert!(send(&mut g, &format!("Ga=T,i=1,f={f},s=1,v=1;{data}")).contains("OK"));
+            let img = &g.active.placements[0].image;
+            assert!(img.indexed);
+            assert_eq!((img.rgba[0], img.rgba[3]), (248, a));
+            assert!(send(&mut g, "Ga=f,i=1,s=1,v=1;AAAAAA==").contains("ENOTSUP"));
+        }
+        assert!(send(&mut g, "Ga=T,i=1,I=12,s=1,v=1;AAAAAA==").contains("EINVAL"));
+        assert_eq!(g.active.usage(), (1, 4));
+    }
+    #[test]
+    fn both_screens_release_old_images_on_budget_change() {
+        let mut g = Graphics::default();
+        g.configure_images(8, 16, true, 2, false, "");
+        let p = Params {
+            id: 17,
+            ..Default::default()
+        };
+        for _ in 0..2 {
+            g.active
+                .store(&p, Image::new(768, 512, vec![0; 768 * 512 * 4]).unwrap());
+            std::mem::swap(&mut g.active, &mut g.inactive);
+        }
+        assert_eq!(g.active.usage().0, 1);
+        assert_eq!(g.inactive.usage().0, 1);
+        g.configure_images(8, 16, true, 1, false, "");
+        assert_eq!(g.active.usage(), (0, 0));
+        assert_eq!(g.inactive.usage(), (0, 0));
+        g.reset();
+        g.swap(true);
+        assert_eq!(g.active.budget(), 1024 * 1024);
+        g.active
+            .store(&p, Image::new(512, 512, vec![0; 512 * 512 * 4]).unwrap());
+        assert!(send(&mut g, "Ga=f,i=17,s=1,v=1;AAAAAA==").contains("ENOSPC"));
+        g.configure_images(8, 16, true, 0, false, "");
+        assert!(g.disabled);
+        assert_eq!(g.active.usage(), (0, 0));
+        assert!(send(&mut g, "Ga=T,i=1,s=1,v=1;AAAAAA==").is_empty());
+    }
+    #[test]
+    fn upload_size_is_charged_before_growth() {
+        let mut u = Upload::default();
+        let data = [b'A'; 8192];
+        for _ in 0..MAX_DATA / 6144 {
+            assert!(u.append(&data));
+            assert!(u.charged >= u.data.capacity());
+        }
+        assert!(!u.append(&data));
+        assert!(u.charged <= MAX_DATA);
     }
 }

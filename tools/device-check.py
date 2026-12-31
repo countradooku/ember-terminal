@@ -21,7 +21,13 @@ with open(sys.argv[1],"x") as log:
         check(b'\x1b_Ga=q,i=7,e='+op+b'\x1b\\', b'\x1b_Gi=7,e='+op+b';OK\x1b\\')
     for command in (b'a=T,s=1,v=1,f=24;/wAA', b'a=f,s=1,v=1,f=24;AP8A',
                     b'a=a,r=1,z=30,s=3,v=2', b'a=a,s=1,c=2', b'a=c,r=2,c=1,C=1'):
-        check(b'\x1b_Gi=7,'+command+b'\x1b\\', b'\x1b_Gi=7;OK\x1b\\')
+        request = b'\x1b_Gi=7,' + command + b'\x1b\\'
+        if command.startswith(b'a=a,'):
+            check(request + b'\x1b[c', b'\x1b[?62;4c')
+        elif command.startswith(b'a=f,'):
+            check(request, b'\x1b_Gi=7,r=2;OK\x1b\\')
+        else:
+            check(request, b'\x1b_Gi=7;OK\x1b\\')
     check(b'\x1b_Ga=d,i=7,d=F,r=2\x1b\\\x1b_Ga=a,i=7,c=2\x1b\\',
           b'\x1b_Gi=7;ENOENT:image or frame not found\x1b\\')
     for code,initial in [(80,2),(1070,1),(8452,2)]:

@@ -70,6 +70,9 @@ pub struct Settings {
     pub grapheme_width_method: String,
     pub restore_session: bool,
     pub inline_images: bool,
+    pub image_storage_mib: u8,
+    pub kitty_local_transfers: bool,
+    pub kitty_image_directory: String,
     pub confirm_close: bool,
     pub scrollback: usize,
     pub shell_integration: bool,
@@ -138,6 +141,9 @@ impl Default for Settings {
             grapheme_width_method: "unicode".into(),
             restore_session: false,
             inline_images: true,
+            image_storage_mib: 32,
+            kitty_local_transfers: false,
+            kitty_image_directory: String::new(),
             confirm_close: true,
             scrollback: 10000,
             shell_integration: false,
@@ -215,6 +221,25 @@ impl Settings {
             s.notify_on_command_finish_after_ms <= 86_400_000,
             "Command delay must be at most one day"
         );
+        ensure!(s.image_storage_mib <= 96, "image_storage_mib must be 0–96");
+        if !s.kitty_image_directory.is_empty() {
+            let path = std::path::Path::new(&s.kitty_image_directory);
+            ensure!(
+                path.is_absolute()
+                    && path.components().count() >= 3
+                    && !path
+                        .components()
+                        .any(|c| matches!(c, std::path::Component::ParentDir))
+                    && !["/dev", "/proc", "/sys", "/etc", "/run/user"]
+                        .iter()
+                        .any(|p| path.starts_with(p))
+                    && std::env::var_os("HOME")
+                        .is_none_or(|home| path != std::path::Path::new(&home))
+                    && s.kitty_image_directory.len() <= 4096
+                    && !s.kitty_image_directory.contains(char::is_control),
+                "kitty_image_directory requires an absolute path to a dedicated image folder"
+            );
+        }
         ensure!(s.cursor_glide_ms <= 240, "cursor_glide_ms must be 0–240");
         ensure!(
             (10..=100).contains(&s.background_opacity),

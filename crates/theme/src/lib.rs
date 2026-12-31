@@ -64,6 +64,18 @@ impl Theme {
             selection,
         }
     }
+    /// Kitty indexed images use the first 248 SGR entries, then live UI colors.
+    pub fn image_palette(&self, colors: &Colors) -> [u32; 256] {
+        std::array::from_fn(|i| match i {
+            248 | 253 => self.index(colors, 257),
+            249 | 255 => self.index(colors, 256),
+            250 => self.selection,
+            251 => self.on_selection(),
+            252 => self.index(colors, 258),
+            254 => self.accent,
+            _ => self.index(colors, i),
+        })
+    }
     pub fn on_selection(&self) -> u32 {
         let [_, r, g, b] = self.selection.to_be_bytes();
         if 299 * u32::from(r) + 587 * u32::from(g) + 114 * u32::from(b) < 141000 {

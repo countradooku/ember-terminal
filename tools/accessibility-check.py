@@ -127,10 +127,17 @@ def test(binary):
         click("Terminal settings")
         click("Next History lines")
         wait("History lines, 11000")
+        click("Workspace settings")
+        click("Next Image storage")
+        wait("Image storage, 36 MiB")
+        click("Local transfers, Off")
+        click("Local transfers, On")
+        wait("Local transfers, Off")
         click("Save")
         wait("terminal", True)
         data = tomllib.loads(config.read_text())
         assert data["bidi"] and data["scrollback"] == 11000 and data["shell"] == command
+        assert data["image_storage_mib"] == 36 and not data.get("kitty_local_transfers", False)
         print("AT-SPI text, caret, concealment, RTL geometry, selection, image, palette, inspector and settings passed")
     finally:
         proc.terminate()

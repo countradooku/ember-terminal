@@ -318,6 +318,11 @@ pub struct Vulkan {
 // Cap a frame (including all overview thumbnails) at 24 MiB of CPU instances.
 const MAX_QUADS: usize = 1 << 20;
 
+struct InlineTexture {
+    group: w::BindGroup,
+    image: std::sync::Weak<ember_graphics::Image>,
+    palette: Option<Box<[u32; 256]>>,
+}
 pub struct Renderer {
     wallpaper: wallpaper::Layer,
     surface: w::Surface<'static>,
@@ -333,7 +338,7 @@ pub struct Renderer {
     draw: Vec<Quad>,
     previous_background: Option<usize>,
     views: Vec<(u32, [u32; 4])>,
-    textures: FxHashMap<u64, (w::BindGroup, std::sync::Weak<ember_graphics::Image>)>,
+    textures: FxHashMap<u64, InlineTexture>,
     pictures: Vec<(u32, u64, [u32; 4])>,
     pub cw: i32,
     pub ch: i32,
@@ -703,7 +708,7 @@ impl Renderer {
         self.pictures.clear();
         if !self.textures.is_empty() {
             self.textures
-                .retain(|_, (_, image)| image.strong_count() != 0);
+                .retain(|_, texture| texture.image.strong_count() != 0);
         }
         self.previous_background = None;
         if self.font.full || self.font.simple.len() + self.font.cluster_count >= 16384 {
@@ -901,6 +906,7 @@ impl Renderer {
         p: &ember_graphics::Placement,
         bounds: ember_layout::Rect,
         offset: i32,
+        palette: Option<&[u32; 256]>,
     ) -> Option<ember_layout::Rect> {
         if self.draw.len() >= MAX_QUADS {
             return None;
@@ -934,7 +940,11 @@ impl Renderer {
             return None;
         }
         let img = &p.image;
-        if !self.textures.contains_key(&img.key) {
+        if self
+            .textures
+            .get(&img.key)
+            .is_none_or(|t| t.palette.as_deref() != palette)
+        {
             let size = w::Extent3d {
                 width: img.width,
                 height: img.height,
@@ -950,9 +960,17 @@ impl Renderer {
                 usage: w::TextureUsages::TEXTURE_BINDING | w::TextureUsages::COPY_DST,
                 view_formats: &[],
             });
+            let mapped = palette.map(|colors| {
+                let mut out = img.rgba.clone();
+                for pixel in out.as_chunks_mut::<4>().0 {
+                    let [_, r, g, b] = colors[pixel[0] as usize].to_be_bytes();
+                    pixel[..3].copy_from_slice(&[r, g, b]);
+                }
+                out
+            });
             self.queue.write_texture(
                 tex.as_image_copy(),
-                &img.rgba,
+                mapped.as_deref().unwrap_or(&img.rgba),
                 w::TexelCopyBufferLayout {
                     offset: 0,
                     bytes_per_row: Some(4 * img.width),
@@ -976,7 +994,14 @@ impl Renderer {
                     },
                 ],
             });
-            self.textures.insert(img.key, (group, Arc::downgrade(img)));
+            self.textures.insert(
+                img.key,
+                InlineTexture {
+                    group,
+                    image: Arc::downgrade(img),
+                    palette: palette.copied().map(Box::new),
+                },
+            );
         }
         self.previous_background = None;
         self.pictures.push((
@@ -1118,7 +1143,7 @@ impl Renderer {
                         pass.set_pipeline(self.wallpaper.pipeline.as_ref().unwrap());
                         pass.set_bind_group(0, self.wallpaper.group.as_ref().unwrap(), &[]);
                     } else {
-                        pass.set_bind_group(0, &self.textures[&key].0, &[]);
+                        pass.set_bind_group(0, &self.textures[&key].group, &[]);
                     }
                     pass.set_scissor_rect(x, y, width, height);
                     pass.draw(0..4, idx..idx + 1);

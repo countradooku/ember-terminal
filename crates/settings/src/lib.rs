@@ -86,6 +86,8 @@ const NAMES: [&[&str]; 6] = [
         "Quick size",
         "Auto-hide quick",
         "Background blur",
+        "Image storage",
+        "Local transfers",
     ],
     &[
         "Image file",
@@ -160,6 +162,8 @@ const HINTS: [&[&str]; 6] = [
         "Percentage of the screen on next show.",
         "Hide the quick terminal when focus leaves.",
         "Requires a compatible compositor and opacity < 100%.",
+        "MiB per screen. Zero disables images.",
+        "Reads and removes Kitty transfers. Trusted sessions only.",
     ],
     &[
         "Drop an image or paste a path with Ctrl V.",
@@ -444,6 +448,8 @@ impl Editor {
             (3, 5) => format!("{}%", s.quick_terminal_size),
             (3, 6) => toggle(s.quick_terminal_autohide),
             (3, 7) => toggle(s.background_blur),
+            (3, 8) => format!("{} MiB", s.image_storage_mib),
+            (3, 9) => toggle(s.kitty_local_transfers),
             (4, 0) => {
                 if s.background_image.is_empty() {
                     "Drop PNG or JPEG".into()
@@ -640,6 +646,11 @@ impl Editor {
             }
             (3, 6) => s.quick_terminal_autohide = !s.quick_terminal_autohide,
             (3, 7) => s.background_blur = !s.background_blur,
+            (3, 8) => {
+                s.image_storage_mib =
+                    (i32::from(s.image_storage_mib) + delta * 4).clamp(0, 96) as u8
+            }
+            (3, 9) => s.kitty_local_transfers = !s.kitty_local_transfers,
             (4, 0) => {
                 self.error =
                     "Drop a PNG or JPEG here, paste a path with Ctrl V, or press Delete to remove."
@@ -1208,7 +1219,11 @@ impl Editor {
                 r.text(split + cw, ty, &value, GOLD, tail - cw, false);
             } else if matches!(
                 (self.page, i),
-                (5, 3..=9) | (4, 3) | (0, 6 | 8..=10) | (2, 3..=8 | 10 | 11) | (3, 0..=3 | 6 | 7)
+                (5, 3..=9)
+                    | (4, 3)
+                    | (0, 6 | 8..=10)
+                    | (2, 3..=8 | 10 | 11)
+                    | (3, 0..=3 | 6 | 7 | 9)
             ) {
                 let on = value == "On";
                 let x = tail - 8 * cw;

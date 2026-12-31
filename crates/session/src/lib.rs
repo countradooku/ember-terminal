@@ -240,9 +240,14 @@ impl Pane {
         term.lock().prompt_cursor = settings.shell_prompt_cursor;
         term.lock().prompt_title = settings.shell_prompt_title;
         term.lock().graphics.background = theme.bg;
-        term.lock()
-            .graphics
-            .configure(size.cell_width, size.cell_height, settings.inline_images);
+        term.lock().graphics.configure_images(
+            size.cell_width,
+            size.cell_height,
+            settings.inline_images,
+            settings.image_storage_mib,
+            settings.kitty_local_transfers,
+            &settings.kitty_image_directory,
+        );
         let pane = Self {
             _hooks: hooks,
             id,
@@ -338,8 +343,14 @@ impl Pane {
             self.reported_dir = None
         }
         let mut t = self.term.lock();
-        t.graphics
-            .configure(self.size.cell_width, self.size.cell_height, s.inline_images);
+        t.graphics.configure_images(
+            self.size.cell_width,
+            self.size.cell_height,
+            s.inline_images,
+            s.image_storage_mib,
+            s.kitty_local_transfers,
+            &s.kitty_image_directory,
+        );
         t.prompt_cursor = s.shell_prompt_cursor;
         t.prompt_title = s.shell_prompt_title;
         t.set_options(config(s, self.size.num_cols as usize));
@@ -382,8 +393,14 @@ impl Pane {
         {
             t.set_options(config(settings, s.num_cols as usize));
         }
-        t.graphics
-            .configure(s.cell_width, s.cell_height, settings.inline_images);
+        t.graphics.configure_images(
+            s.cell_width,
+            s.cell_height,
+            settings.inline_images,
+            settings.image_storage_mib,
+            settings.kitty_local_transfers,
+            &settings.kitty_image_directory,
+        );
         t.resize(TermSize::new(s.num_cols as _, s.num_lines as _));
         drop(t);
         self.size = s;

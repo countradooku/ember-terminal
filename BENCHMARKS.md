@@ -1,4 +1,4 @@
-# Ember 0.10.0 performance notes
+# Ember 0.11.0 performance notes
 
 Test machine running Fedora 45 KDE Wayland with a Ryzen 9 7950X, Radeon RX 7900 XTX and RADV. Ember used the release profile with SIMD and the default 90 ms cursor animation. The [Fedora package of Ghostty](https://ghostty.org/docs/install/binary#fedora) identified itself as 1.4.0-2.fc45 with fast optimization, GTK and OpenGL 4.6. Both ran with DISPLAY unset.
 
@@ -8,13 +8,13 @@ Medians in MiB/s. Round 1 ran Ghostty first. Round 2 ran Ember first. The combin
 
 | Input | Ember 1 | Ember 2 | Ember combined | Ghostty 1 | Ghostty 2 | Ghostty combined | Difference |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| ASCII | 158.73 | 160.16 | 159.77 | 137.33 | 133.69 | 134.05 | +19.2% |
-| ANSI | 129.09 | 127.24 | 127.89 | 105.65 | 101.56 | 104.60 | +22.3% |
-| UNICODE | 162.41 | 155.62 | 159.12 | 145.35 | 144.74 | 144.82 | +9.9% |
+| ASCII | 158.74 | 155.91 | 157.41 | 137.92 | 136.90 | 137.07 | +14.8% |
+| ANSI | 127.07 | 126.02 | 126.55 | 102.73 | 105.17 | 103.78 | +21.9% |
+| UNICODE | 157.44 | 152.63 | 152.63 | 142.21 | 140.30 | 142.19 | +7.3% |
 
-Ember recorded cursor report medians of 12.93, 12.9 µs across rounds (p95 values of 17.48, 14.98 µs). Its highest sampled resident memory was 91.3 MiB.
+Ember recorded cursor report medians of 12.9, 16.47 µs across rounds (p95 values of 18.1, 19.9 µs). Its highest sampled resident memory was 91.0 MiB.
 
-Ghostty recorded cursor report medians of 25.63, 23.4 µs across rounds (p95 values of 32.45, 31.27 µs). Its highest sampled resident memory was 177.9 MiB.
+Ghostty recorded cursor report medians of 21.32, 23.8 µs across rounds (p95 values of 29.04, 30.21 µs). Its highest sampled resident memory was 177.7 MiB.
 
 The desktop remained in use. CPU load, scheduling, thermal state and compositor activity were uncontrolled. Treat the measured differences as specific to these runs.
 
@@ -35,27 +35,40 @@ do
 done
 ```
 
+## Kitty image parsing
+
+The [parser experiment](tests/engine.rs) repeatedly replaces a 512 × 384 RGBA image with the same ID. Each sample sends 96 packets with 1 MiB of synthetic Base64 data per packet after a single warm-up. Rates count encoded bytes. The test runs in memory and excludes file access, PTY transfer and display.
+
+| Ember implementation | Three samples in MiB/s | Median in MiB/s |
+|---|---|---:|
+| Earlier 0.11 development build with byte-at-a-time parsing and scalar Base64 | 265.30, 267.14, 269.72 | 267.14 |
+| 0.11.0 with bulk payload scanning and SIMD Base64 | 2963.57, 3103.54, 3091.09 | 3091.09 |
+
+The two changes together improved this particular parser benchmark by 11.6×. This comparison does not isolate the effect of SIMD. Use the PTY results above for the comparison with Ghostty.
+
+```sh
+cargo test --release --locked --test engine kitty_throughput -- --ignored --nocapture
+```
+
 ## Implementation checks
 
-- The 20-crate workspace passed 104 release tests with the default features and 104 with the portable parser. The additional ignored throughput experiment can be run with `cargo test -p ember-term --test engine --release --locked -- --ignored --nocapture`.
+- The 20-crate workspace passed 109 release tests with the default features and 109 with the portable parser. Run both ignored throughput experiments with `cargo test -p ember-term --test engine --release --locked -- --ignored --nocapture`.
 - During development a control-byte microbenchmark on this CPU favored wide 1.8 on some short inputs. A 64-byte scan took 1.92 ns with wide and 3.22 ns with intrinsics. At 4 KiB the times were 110.40 and 51.76 ns respectively. Early whole-parser comparisons were close. Ember uses handwritten short and long paths with baseline SSE2 on x86-64, runtime checks for AVX2, AVX-512F/BW and VL tails, plus AArch64 NEON. NEON correctness was tested under QEMU. Native ARM performance remains unmeasured.
 - During 0.1 development, a UI edit rebuilt in 0.99 seconds in a warm development build. An unchanged build took 0.09 seconds. Both measurements exclude initial dependency compilation.
 - In a 0.1 X11 session test, closing three panes brought the PTY worker count from four to one. After each ten additional tab open/close cycles, the process had one PTY worker, 31 file descriptors and 67,564, 67,564 and 67,568 KiB resident respectively. This short check preceded the final Wayland input-method change. It cannot rule out leaks.
 - On native Wayland, a 1.3-second shell test of Ember 0.1 with two cursor moves produced 37 frame submissions and three IME position updates. No new frame was submitted during the last half-second of idle time. The default blinking setting was off.
 
 
-## Release checks for 0.10.0
+## Release checks for 0.11.0
 
-The benchmarked x86-64 executable has SHA-256 `c006344371c91439c59552bad9fdea32617158cf4a3b2e8058662242b64e194b`. Both release test suites, formatting, Clippy with warnings denied, desktop entry and example configuration validation passed. Two AArch64 scanner tests passed under QEMU. The color renderer suite passed with Noto Color Emoji. The [action check](tools/action-check.py) covered 88 Ghostty names and 80 valid Ember binding examples, with 72 mapped and eight partial operations.
+The benchmarked x86-64 executable has SHA-256 `2443ab2cb6f1fe6c65ebac04ecd07a5a56c2bb613baffc0fc0e64468e130ab6b`. Both release suites passed, along with formatting, Clippy with warnings denied, desktop entry and example configuration validation. Two AArch64 scanner tests passed under QEMU. The color renderer suite passed with Noto Color Emoji.
 
-- A [private desktop bus](tools/desktop-check.py) granted two of three requested shortcuts, removed one and denied a replacement session. Rejected actions and signals for other sessions had no effect. Clicking a notification focused the original tab and the child received the next key. Dismissed and repeated clicks did nothing.
-- The [AT-SPI test](tools/accessibility-check.py) selected one Chinese character in a palette query, replaced it via keyboard input, repositioned the caret, edited the query and activated the matching command. It also checked RTL geometry, terminal selection, image labels, inspector controls and saving Settings.
-- The [clipboard test](tools/clipboard-check.py) exercised conditional copy, forwarding a key through a binding, copying an OSC title under an overridden label, toggling the palette and sending different strings in normal and application cursor modes.
-- Both geometry checks passed. Three windows with four fresh PTYs restored on Wayland and X11. A shell kept its PID during tab moves and merges. After 1, 5 and 10 window cycles the XWayland process reported 74,672, 75,088 and 75,456 KiB RSS with 60 descriptors. The quick terminal passed hide, show and hidden child exit tests on Wayland.
-- The Wayland [image stress test](tools/image-stress.py) ran 300 upload and deletion cycles on the discrete GPU. RSS was 63,684 KiB at cycle 50 and 63,688 KiB at cycle 300 with 37 descriptors throughout the samples.
-
-- The [animation stress test](tools/animation-stress.py) loaded 128 frames per cycle, verified rejection of the next frame and deleted the image. Over 500 cycles on lavapipe, post-deletion RSS ranged from 144,296 to 145,112 KiB with 19 descriptors in every sample. On RADV Wayland, 20 cycles ranged from 64,772 to 66,068 KiB with 37 descriptors. These are process samples. Dedicated GPU usage, slow leaks and long-running memory behavior require separate testing.
-- The private desktop checks covered live settings previews, cancel and save, command output in Bash, user-local Zsh and Fish, prefix replay, hover focus and vertical tabs. The vertical session test restored three shells automatically and reached six after a manual restore. All six hangup-resistant jobs were reaped after exiting.
+- The [Kitty comparison](COMPATIBILITY.md#kitty-client-comparison) used Ghostty 1.4.0 and kitten 0.48.2. The [transport test](tools/transport-check.py) ran with local transfers disabled and enabled on both software drivers. It checked the displayed GIF colors, placement reuse, indexed palette updates and cleanup of disposable files and shared memory.
+- A [private AT-SPI client](tools/accessibility-check.py) raised the image budget from 32 to 36 MiB, enabled and disabled local transfers and saved Settings. It also checked the terminal caret, RTL geometry, selection, image labels, inspector and palette editing. This tests programmatic access. A full workflow with Orca remains unverified.
+- Bash, user-local Zsh and Fish passed command output selection. The private desktop checks covered clipboard actions, shortcut registration, notification focus and dismissal. A separate set of tests during development exercised live preview, cancel and save, vertical tab restoration, hover focus and cleanup of six jobs that ignored hangup.
+- Wayland and X11 both passed geometry and restoration of three windows with four fresh shells. A running shell kept its PID through detaching, transferring and merging. After 1, 5 and 10 XWayland window cycles RSS reached 74,344, 74,636 and 75,160 KiB with 60 descriptors. The Wayland quick terminal retained its shell while hidden and observed its exit.
+- The [Kitty and Sixel stress test](tools/image-stress.py) ran 300 upload and deletion cycles on RADV Wayland. RSS ranged from 63,824 to 64,140 KiB with 37 descriptors at the six sampling points.
+- Each [animation cycle](tools/animation-stress.py) loaded 128 frames, checked rejection of frame 129 at the 32 MiB budget and confirmed deletion. Over 500 cycles on lavapipe, post-deletion RSS ranged from 144,096 to 145,680 KiB with 19 descriptors throughout. On RADV Wayland RSS rose from 64,796 to 67,376 KiB over 20 cycles with 37 descriptors. These short process measurements cannot rule out leaks or quantify GPU memory.
 
 ### Driver matrix
 
@@ -69,6 +82,19 @@ The [driver test](tools/driver-check.py) ran the Unicode and device checks in fr
 | SwiftShader · Subzero | Pass | Pass | Pass on Xvfb |
 
 All four adapters ran on one machine. For RADV, the test used [Mesa GPU selection](https://docs.mesa3d.org/envvars.html#envvar-DRI_PRIME) and verified the device reported by Ember. Xvfb lacked DRI3 for hardware presentation, so physical GPU pixel checks sampled the new XWayland test windows. The private software tests also dragged over Hebrew and read the primary selection in logical order, then tested animation pause and composition. No Wayland screen capture was performed.
+
+## Release checks for 0.10.0
+
+The benchmarked x86-64 executable has SHA-256 `c006344371c91439c59552bad9fdea32617158cf4a3b2e8058662242b64e194b`. Both release test suites, formatting, Clippy with warnings denied, desktop entry and example configuration validation passed. Two AArch64 scanner tests passed under QEMU. The color renderer suite passed with Noto Color Emoji. The [action check](tools/action-check.py) covered 88 Ghostty names and 80 valid Ember binding examples, with 72 mapped and eight partial operations.
+
+- A [private desktop bus](tools/desktop-check.py) granted two of three requested shortcuts, removed one and denied a replacement session. Rejected actions and signals for other sessions had no effect. Clicking a notification focused the original tab and the child received the next key. Dismissed and repeated clicks did nothing.
+- The [AT-SPI test](tools/accessibility-check.py) selected one Chinese character in a palette query, replaced it via keyboard input, repositioned the caret, edited the query and activated the matching command. It also checked RTL geometry, terminal selection, image labels, inspector controls and saving Settings.
+- The [clipboard test](tools/clipboard-check.py) exercised conditional copy, forwarding a key through a binding, copying an OSC title under an overridden label, toggling the palette and sending different strings in normal and application cursor modes.
+- Both geometry checks passed. Three windows with four fresh PTYs restored on Wayland and X11. A shell kept its PID during tab moves and merges. After 1, 5 and 10 window cycles the XWayland process reported 74,672, 75,088 and 75,456 KiB RSS with 60 descriptors. The quick terminal passed hide, show and hidden child exit tests on Wayland.
+- The Wayland [image stress test](tools/image-stress.py) ran 300 upload and deletion cycles on the discrete GPU. RSS was 63,684 KiB at cycle 50 and 63,688 KiB at cycle 300 with 37 descriptors throughout the samples.
+
+- The [animation stress test](tools/animation-stress.py) loaded 128 frames per cycle, verified rejection of the next frame and deleted the image. Over 500 cycles on lavapipe, post-deletion RSS ranged from 144,296 to 145,112 KiB with 19 descriptors in every sample. On RADV Wayland, 20 cycles ranged from 64,772 to 66,068 KiB with 37 descriptors. These are process samples. Dedicated GPU usage, slow leaks and long-running memory behavior require separate testing.
+- The private desktop checks covered live settings previews, cancel and save, command output in Bash, user-local Zsh and Fish, prefix replay, hover focus and vertical tabs. The vertical session test restored three shells automatically and reached six after a manual restore. All six hangup-resistant jobs were reaped after exiting.
 
 ## Release checks for 0.9.0
 

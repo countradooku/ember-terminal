@@ -517,6 +517,9 @@ pub trait Handler {
     fn report_cell_size(&mut self){}
     fn graphics_attribute(&mut self, _item:u16, _action:u16, _values:[u16;2]) {}
     fn image(&mut self, _kind:u8, _bytes:&[u8]) {}
+    /// Ember: accept an aligned slice of a large Kitty upload without displaying it.
+    fn kitty_part(&mut self, _first:bool, _bytes:&[u8])->bool {false}
+    fn abort_kitty(&mut self) {}
     fn images_enabled(&self)->bool {false}
     /// Ember: process a non-empty printable run.
     fn input_str(&mut self, text: &str) {
@@ -1363,14 +1366,56 @@ where
         if self.handler.images_enabled() {self.state.image=Some((0,Vec::new()));}
     }
     fn image_active(&self)->bool {self.state.image.is_some()}
-    fn cancel_image(&mut self){ self.state.image=None; }
-    fn put(&mut self,byte:u8){
-        if let Some((kind,buf))=&mut self.state.image {
-            let limit=if *kind==0 { 8192 } else { 4*1024*1024 };
-            if buf.len()==limit || (*kind==0 && buf.is_empty() && byte!=b'G'){
-                self.state.image=None;
-            }else{buf.push(byte)}
+    fn cancel_image(&mut self) {
+        if matches!(self.state.image.take(), Some((0 | 3, _))) {
+            self.handler.abort_kitty();
         }
+    }
+    fn accepts_apc_runs(&self) -> bool { true }
+    fn put_apc_run(&mut self, mut bytes:&[u8]) {
+        while let Some(&first)=bytes.first() {
+            let Some((kind,buf))=&mut self.state.image else {return};
+            if buf.len()==8192 || (*kind==0 && buf.is_empty()) {
+                self.put(first);
+                bytes=&bytes[1..];
+                continue;
+            }
+            let n=bytes.len().min(8192-buf.len());
+            buf.extend_from_slice(&bytes[..n]);
+            bytes=&bytes[n..];
+        }
+    }
+    fn put(&mut self, byte:u8) {
+        let Some((kind,buf))=&mut self.state.image else { return };
+        // Kitty kind 0 starts an APC, kind 3 continues one. Sixel kinds
+        // carry a scale in the upper bits and never use either value.
+        if *kind == 0 && buf.is_empty() && byte != b'G' {
+            self.state.image = None;
+            return;
+        }
+        if matches!(*kind, 0 | 3) && buf.len() == 8192 {
+            let start = if *kind == 0 {
+                let Some(i) = buf.iter().position(|b| *b == b';') else {
+                    self.cancel_image();
+                    return;
+                };
+                i + 1
+            } else { 0 };
+            // Only decode complete Base64 groups. Keep up to three
+            // trailing bytes for the next chunk even across PTY reads.
+            let end = buf.len() - (buf.len() - start) % 4;
+            if !self.handler.kitty_part(*kind == 0, &buf[..end]) {
+                self.cancel_image();
+                return;
+            }
+            *kind = 3;
+            buf.copy_within(end.., 0);
+            buf.truncate(buf.len() - end);
+        } else if buf.len() == 4*1024*1024 {
+            self.state.image = None;
+            return;
+        }
+        buf.push(byte);
     }
     fn unhook(&mut self){
         if let Some((kind,bytes))=self.state.image.take(){self.handler.image(kind,&bytes)}

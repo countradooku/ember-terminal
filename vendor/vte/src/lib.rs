@@ -117,6 +117,9 @@ impl<const OSC_RAW_BUF_SIZE: usize> Parser<OSC_RAW_BUF_SIZE> {
         while i != bytes.len() {
             match self.state {
                 State::Ground => i += self.advance_ground(performer, &bytes[i..]),
+                State::Apc if bytes.len() - i >= 16 && performer.accepts_apc_runs() => {
+                    i += self.advance_apc(performer, &bytes[i..]);
+                },
                 _ => {
                     // Inlining it results in worse codegen.
                     let byte = bytes[i];
@@ -152,6 +155,9 @@ impl<const OSC_RAW_BUF_SIZE: usize> Parser<OSC_RAW_BUF_SIZE> {
         while i != bytes.len() && !performer.terminated() {
             match self.state {
                 State::Ground => i += self.advance_ground(performer, &bytes[i..]),
+                State::Apc if bytes.len() - i >= 16 && performer.accepts_apc_runs() => {
+                    i += self.advance_apc(performer, &bytes[i..]);
+                },
                 _ => {
                     // Inlining it results in worse codegen.
                     let byte = bytes[i];
@@ -162,6 +168,19 @@ impl<const OSC_RAW_BUF_SIZE: usize> Parser<OSC_RAW_BUF_SIZE> {
         }
 
         i
+    }
+
+    // Bulk-copy non-control APC runs, including across input buffer boundaries.
+    fn advance_apc<P: Perform>(&mut self, performer: &mut P, bytes: &[u8]) -> usize {
+        let n = memchr::memchr3(0x18, 0x1a, 0x1b, bytes).unwrap_or(bytes.len());
+        let n = memchr::memchr(0x9c, &bytes[..n]).unwrap_or(n);
+        if n == 0 {
+            self.change_state(performer, bytes[0]);
+            1
+        } else {
+            performer.put_apc_run(&bytes[..n]);
+            n
+        }
     }
 
     #[inline(always)]
@@ -818,6 +837,10 @@ pub trait Perform {
     /// Execute a C0 or C1 control function.
     fn execute(&mut self, _byte: u8) {}
     fn apc(&mut self) {}
+    fn accepts_apc_runs(&self) -> bool {false}
+    fn put_apc_run(&mut self, bytes:&[u8]) {
+        for &byte in bytes { self.put(byte); }
+    }
     fn cancel_image(&mut self) {self.unhook()}
     fn image_active(&self)->bool {false}
 

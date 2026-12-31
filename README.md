@@ -18,13 +18,15 @@ Split your workspace, preview images in the shell, and reopen your layout tomorr
 
 <p align="center"><sub>12.6-second recording of Ember 0.6.0 · <a href="docs/images/graphics.png">Still image</a> · <a href="graphics-demo.py">Run the graphics demo</a></sub></p>
 
-**New in 0.10** · [Global shortcuts](GUIDE.md#global-shortcuts) · [Click an alert to return to its pane](GUIDE.md#progress-alerts-and-working-directories) · [Accessible field editing](GUIDE.md#accessibility) · [Conditional shortcuts](GUIDE.md#configuration)
+**New in 0.11** · [Large image streams and local transfers](GUIDE.md#image-transfers) · [Live indexed colors](GUIDE.md#image-transfers) · [Real Kitty client comparison](COMPATIBILITY.md#kitty-client-comparison)
+
+**Desktop** · [Global shortcuts](GUIDE.md#global-shortcuts) · [Click an alert to return to its pane](GUIDE.md#progress-alerts-and-working-directories) · [Accessible field editing](GUIDE.md#accessibility) · [Conditional shortcuts](GUIDE.md#configuration)
 
 **Rendering** · [Bidirectional text](GUIDE.md#reading-mixed-text) · [Kitty layers and Sixel erasure](GUIDE.md#graphics) · [Eight Vulkan and display combinations tested](BENCHMARKS.md#driver-matrix)
 
 **Workspace tools** · [Copy colors and styles](GUIDE.md#copy-and-export) · [Get notified when a command finishes](GUIDE.md#command-completion) · [Inspect VT events](GUIDE.md#live-windows-and-inspector) · [Compare all 88 Ghostty actions](docs/actions.md)
 
-**Also tested** · [Complex scripts and color emoji](GUIDE.md#unicode-and-fonts) · [Linux screen reader support](GUIDE.md#accessibility) · [Animated Kitty graphics](GUIDE.md#graphics)
+**Also tested** · [Complex scripts and color emoji](GUIDE.md#unicode-and-fonts) · [Linux accessibility API](GUIDE.md#accessibility) · [Animated Kitty graphics](GUIDE.md#graphics)
 
 ## Quick start
 
@@ -107,7 +109,7 @@ python3 graphics-demo.py --virtual
 python3 tools/animation-demo.py
 ```
 
-The second demo puts live text inside an image using [Unicode placeholders](GUIDE.md#graphics). The third plays a repeating animation, holds a frame and copies pixels between frames. Direct transfers work without giving terminal output access to local image files.
+The second demo puts live text inside an image using [Unicode placeholders](GUIDE.md#graphics). The third plays a repeating animation, holds a frame and copies pixels between frames. With Kitty’s client installed, try `kitten icat docs/images/graphics.png`. Streaming works by default. [Local transfers](GUIDE.md#image-transfers) require explicit opt-in for trusted sessions.
 
 ## Keyboard shortcuts
 
@@ -127,20 +129,20 @@ The second demo puts live text inside an image using [Unicode placeholders](GUID
 
 ## Performance
 
-Ember batches printable runs, coalesces PTY notifications and shares a Vulkan device between windows. Its [SIMD scanner](crates/scan/src/lib.rs) uses SSE2, AVX2, AVX-512BW and VL paths on supported x86-64 CPUs, and NEON on AArch64. A portable parser is available with `--no-default-features`.
+Ember batches printable runs, coalesces PTY notifications and shares a Vulkan device between windows. Its [SIMD scanner](crates/scan/src/lib.rs) uses SSE2, AVX2, AVX-512BW and VL paths on supported x86-64 CPUs, and NEON on AArch64. Use `--no-default-features` to disable the custom text scanner. Kitty image decoding uses [base64-simd](https://crates.io/crates/base64-simd) with runtime dispatch in both builds.
 
 **Measured PTY throughput** on a Ryzen 9 7950X and Radeon RX 7900 XTX running Fedora 45 KDE Wayland. Each row pools 14 timed samples per terminal in a 120 × 36 grid. Higher is faster.
 
-| Input | Ember 0.10.0 | Ghostty 1.4.0 | Difference |
+| Input | Ember 0.11.0 | Ghostty 1.4.0 | Difference |
 |---|---:|---:|---:|
-| ASCII | 159.77 MiB/s | 134.05 MiB/s | +19.2% |
-| ANSI colors | 127.89 MiB/s | 104.60 MiB/s | +22.3% |
-| Mixed Unicode | 159.12 MiB/s | 144.82 MiB/s | +9.9% |
+| ASCII | 157.41 MiB/s | 137.07 MiB/s | +14.8% |
+| ANSI colors | 126.55 MiB/s | 103.78 MiB/s | +21.9% |
+| Mixed Unicode | 152.63 MiB/s | 142.19 MiB/s | +7.3% |
 
 Ember led in both rounds on this machine. The timer stops when the terminal answers a cursor query. A frame can reach the display later. Interactive latency, frame pacing and other hardware need separate testing. [Methodology and raw results](BENCHMARKS.md) · [Benchmark script](bench.py)
 
 ## Project status
 
-**0.10.0 is a testing release.** The workspace passed 104 release tests with default features and 104 with the portable parser. Vulkan checks covered two AMD GPUs and two software drivers under Wayland and X11. Further work includes paragraphs spanning multiple viewports, real screen-reader workflows, long-running memory tests and additional GPU vendors. See the [Linux compatibility report](COMPATIBILITY.md) for differences from Ghostty and the limits of the memory checks.
+**0.11.0 is a testing release.** The workspace passed 109 release tests with default features and 109 with the portable parser. Vulkan checks covered two AMD GPUs and two software drivers under Wayland and X11. Further work includes paragraphs spanning multiple viewports, real screen-reader workflows, long-running memory tests and additional GPU vendors. See the [Linux compatibility report](COMPATIBILITY.md) for differences from Ghostty and the limits of the memory checks.
 
 Developers can start with the [workspace map and test commands](GUIDE.md#development). Original Ember code uses the [MIT license](LICENSE). The project adapts parts of Alacritty, VTE and winit. See [origins and licenses](GUIDE.md#origins-and-licenses), [theme credits](THEMES.txt) and [third-party notices](THIRD-PARTY.txt).

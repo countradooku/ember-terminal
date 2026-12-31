@@ -131,10 +131,15 @@ impl Screen {
             w: area.w - 2 * r.pad(),
             h: area.h - 2 * r.pad(),
         };
+        let palette = std::cell::OnceCell::new();
         let mut draw_image = |r: &mut Renderer, picture: &ember_graphics::Placement| {
             let mut shown = false;
             let mut part = |p: &ember_graphics::Placement| {
-                if let Some(area) = r.picture(p, viewport, offset as i32)
+                let colors = p
+                    .image
+                    .indexed
+                    .then(|| palette.get_or_init(|| theme.image_palette(&colors)));
+                if let Some(area) = r.picture(p, viewport, offset as i32, colors)
                     && !shown
                     && self.images.len() < 256
                 {

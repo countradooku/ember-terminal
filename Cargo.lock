@@ -452,6 +452,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "72b3254f16251a8381aa12e40e3c4d2f0199f8c6508fbecb9d91f575e0fbb8c6"
 
 [[package]]
+name = "base64-simd"
+version = "0.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "339abbe78e73178762e23bea9dfd08e697eb3f3301cd4be981c0f78ba5859195"
+dependencies = [
+ "outref",
+ "vsimd",
+]
+
+[[package]]
 name = "bit-set"
 version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -757,7 +767,7 @@ checksum = "d8b14ccef22fc6f5a8f4d7d768562a182c04ce9a3b3157b91390b52ddfdf1a76"
 
 [[package]]
 name = "ember-access"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "accesskit",
  "accesskit_winit",
@@ -770,7 +780,7 @@ dependencies = [
 
 [[package]]
 name = "ember-bidi"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "alacritty_terminal",
  "unicode-bidi",
@@ -779,7 +789,7 @@ dependencies = [
 
 [[package]]
 name = "ember-color"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "rustybuzz",
  "tiny-skia",
@@ -788,7 +798,7 @@ dependencies = [
 
 [[package]]
 name = "ember-config"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "anyhow",
  "serde",
@@ -798,7 +808,7 @@ dependencies = [
 
 [[package]]
 name = "ember-copy"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "alacritty_terminal",
  "anyhow",
@@ -808,7 +818,7 @@ dependencies = [
 
 [[package]]
 name = "ember-desktop"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "anyhow",
  "dbus",
@@ -817,7 +827,7 @@ dependencies = [
 
 [[package]]
 name = "ember-gpu"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "anyhow",
  "bytemuck",
@@ -836,17 +846,18 @@ dependencies = [
 
 [[package]]
 name = "ember-graphics"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "anyhow",
- "base64",
+ "base64-simd",
  "flate2",
  "png",
+ "rustix 1.1.7",
 ]
 
 [[package]]
 name = "ember-input"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "alacritty_terminal",
  "bitflags 2.13.4",
@@ -855,15 +866,15 @@ dependencies = [
 
 [[package]]
 name = "ember-layout"
-version = "0.10.0"
+version = "0.11.0"
 
 [[package]]
 name = "ember-motion"
-version = "0.10.0"
+version = "0.11.0"
 
 [[package]]
 name = "ember-paint"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "alacritty_terminal",
  "ember-bidi",
@@ -878,7 +889,7 @@ dependencies = [
 
 [[package]]
 name = "ember-restore"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "anyhow",
  "ember-layout",
@@ -892,7 +903,7 @@ version = "0.1.0"
 
 [[package]]
 name = "ember-session"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "alacritty_terminal",
  "anyhow",
@@ -904,7 +915,7 @@ dependencies = [
 
 [[package]]
 name = "ember-settings"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "ember-config",
  "ember-gpu",
@@ -916,7 +927,7 @@ dependencies = [
 
 [[package]]
 name = "ember-term"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "alacritty_terminal",
  "anyhow",
@@ -942,7 +953,7 @@ dependencies = [
 
 [[package]]
 name = "ember-text"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "unicode-properties",
  "unicode-segmentation",
@@ -951,7 +962,7 @@ dependencies = [
 
 [[package]]
 name = "ember-theme"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "alacritty_terminal",
  "ember-config",
@@ -959,7 +970,7 @@ dependencies = [
 
 [[package]]
 name = "ember-wallpaper"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "anyhow",
  "ember-config",
@@ -1956,6 +1967,12 @@ dependencies = [
  "libc",
  "windows-sys 0.101.0",
 ]
+
+[[package]]
+name = "outref"
+version = "0.5.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1a80800c0488c3a21695ea981a54918fbb37abf04f4d0720c453632255e2ff0e"
 
 [[package]]
 name = "owned_ttf_parser"
@@ -2991,6 +3008,12 @@ name = "version_check"
 version = "0.9.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
+
+[[package]]
+name = "vsimd"
+version = "0.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5c3082ca00d5a5ef149bb8b555a72ae84c9c59f7250f013ac822ac2e49b19c64"
 
 [[package]]
 name = "vte"
